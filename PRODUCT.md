@@ -8,7 +8,7 @@ web
 
 ## Stack
 
-Static web app built with Vite, published to GitHub Pages, tests with `node --test`. Data in Firebase (Firestore + Google sign-in) when `src/firebase-config.js` is filled in; otherwise local to the browser (IndexedDB).
+Static web app built with Vite, published to GitHub Pages, tests with `node --test`. Data in Firebase (Firestore + email/password auth behind nicks) when `src/firebase-config.js` is filled in; otherwise local to the browser (IndexedDB).
 
 ## Users
 
@@ -46,7 +46,7 @@ A companion to Forja, built for Commander's multiplayer pods of 3 to 4 (not 1v1 
 - **Immutable results:** once a table's result is recorded it cannot be edited or deleted. Every result stays visible in a history log.
 - **Adjustments:** the organizer can apply an individual point adjustment (+ or -) to one competitor, with a reason. Adjustments are logged entries of their own, never edits of past results.
 - **Export:** export the standings as an image designed as a table, to share with players.
-- **Data:** in the cloud (Firebase Firestore), synced live across devices, with an offline cache. Several organizers, each with a Google account; the owner adds or removes them. The record stays append-only (enforced by Firestore rules). Without Firebase configured, the app falls back to one browser.
+- **Data:** in the cloud (Firebase Firestore), synced live across devices, with an offline cache. Anyone with the link can view (read-only, no login). Only organizers sign in, with a nick and password; the owner adds or removes them. The record stays append-only (enforced by Firestore rules). Without Firebase configured, the app falls back to one browser.
 - **Not in scope for now:** life counter; linking players to Forja decks.
 - **Standings display:** points, then tables won; a full tie shares the rank. The league table lists only players who took part in that league; the casual table lists only that day's players.
 - **Casual day:** has no number. Starting a new casual day replaces the previous casual table and history.

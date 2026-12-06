@@ -1,42 +1,39 @@
 rules_version = '2';
 
-// Liga Commander: un espacio compartido por varios organizadores.
-// - Solo los correos en `editors` leen y escriben.
+// Liga Commander: cualquiera ve la liga; solo los organizadores registran.
+// - Los organizadores entran con nick y contraseña (Firebase Auth con correo
+//   interno nick@liga-commander.app). Sus correos están en `editors`.
 // - El registro es solo de agregar: nadie edita ni borra entradas.
 // - Solo el dueño cambia la lista de organizadores.
 service cloud.firestore {
   match /databases/{database}/documents {
-    function signedIn() {
-      return request.auth != null && request.auth.token.email_verified == true;
-    }
     function me() {
-      return request.auth.token.email.lower();
-    }
-    function spaceData(s) {
-      return get(/databases/$(database)/documents/spaces/$(s)).data;
+      return request.auth.token.email;
     }
     function isEditor(s) {
-      return signedIn() && me() in spaceData(s).editors;
+      return request.auth != null
+        && me() in get(/databases/$(database)/documents/spaces/$(s)).data.editors;
     }
 
     match /spaces/{s} {
-      // Un espacio que aún no existe se puede consultar, para saber que hay que crearlo.
-      allow get: if signedIn() && (resource == null || me() in resource.data.editors);
-      allow create: if signedIn()
+      allow get: if true;
+      allow create: if request.auth != null
         && request.resource.data.owner == me()
         && request.resource.data.editors == [me()];
-      allow update: if signedIn()
+      allow update: if request.auth != null
         && resource.data.owner == me()
         && request.resource.data.owner == resource.data.owner
         && me() in request.resource.data.editors
-        && request.resource.data.editors.size() <= 20;
+        && request.resource.data.editors.size() <= 30;
       allow delete: if false;
 
       match /log/{entry} {
-        allow read: if isEditor(s);
+        allow read: if true;
         allow create: if isEditor(s)
           && request.resource.data.by == me()
-          && request.resource.data.type is string;
+          && request.resource.data.type is string
+          && request.resource.data.data is string
+          && request.resource.data.data.size() < 20000;
         allow update, delete: if false;
       }
     }

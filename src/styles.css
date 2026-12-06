@@ -349,3 +349,8 @@ body.gated #main { padding-bottom: 32px; }
 .editors li { display: flex; align-items: center; justify-content: space-between; gap: 8px; min-height: 44px; padding: 0 0 0 14px; border-radius: var(--r); background: var(--ground-deep); overflow-wrap: anywhere; }
 .editors .btn { min-height: 44px; width: 44px; padding: 0; }
 .league-tools { padding: 22px 16px 0; }
+.creds { display: grid; gap: 0; margin-top: 8px; max-width: 420px; }
+.creds .field { width: 100%; }
+.creds .btn { margin-top: 6px; }
+.btn.login { min-height: 40px; padding: 0 16px; font-size: 16px; }
+.top .bar .login { margin-left: 12px; }

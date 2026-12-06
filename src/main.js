@@ -50,6 +50,9 @@ function refresh() {
   moves = movement(app.store.log);
 }
 
+/** En la nube, solo los organizadores con sesión registran. */
+const canEdit = () => !app.cloud || (app.account?.status === 'ready' && app.account.role !== 'viewer');
+
 const fem = (d) => (d.kind === 'casual' ? 'o' : 'a');
 const lower = (s) => s.charAt(0).toLowerCase() + s.slice(1);
 
@@ -151,8 +154,9 @@ function ctxSwitch() {
 
 function accountBtn() {
   const a = app.account;
-  if (!a?.email) return '';
-  return `<button type="button" class="acct" data-act="account" aria-label="Cuenta: ${esc(a.email)}">${esc(a.email.charAt(0).toUpperCase())}</button>`;
+  if (!app.cloud || a?.status !== 'ready') return '';
+  if (a.role === 'viewer') return `<button type="button" class="btn secondary login" data-act="login">Entrar</button>`;
+  return `<button type="button" class="acct" data-act="account" aria-label="Cuenta de ${esc(a.nick)}">${esc(a.nick.charAt(0).toUpperCase())}</button>`;
 }
 
 function header(title, sub, { bare = false } = {}) {
@@ -306,6 +310,12 @@ function stepper(id, value, label) {
 function viewRonda(main) {
   const d = st.open[app.ctx];
   if (d) return roundView(main, d);
+  if (!canEdit()) {
+    header(app.ctx === 'liga' ? (st.activeLeague ? leagueName(st.activeLeague) : 'Liga Commander') : 'Día casual', '');
+    main.innerHTML = `<section class="empty"><h2>No hay ${app.ctx === 'liga' ? 'fecha de liga' : 'día casual'} en juego</h2><p>Mira la tabla para ver cómo va.</p><div class="row"><button class="btn secondary" data-go="tabla">${icon.tabla()}Ver tabla</button></div></section>`;
+    dock('');
+    return;
+  }
   if (app.ctx === 'liga') return leagueHome(main);
   return casualHome(main);
 }
@@ -392,7 +402,7 @@ function roundView(main, d) {
         <div class="hd">Mesa ${t.n}<span class="state live">En juego</span></div>
         ${t.seats.map((id, i) => `
           <div class="seat"><span class="n">${i + 1}</span><span class="who">${esc(name(id))}</span><span class="pts">${pointsOf(id, list)}<small>pts</small></span></div>`).join('')}
-        <div class="ft"><button class="btn quiet${t === nextPending ? ' next' : ''} block" data-act="result" data-table="${t.n}">Registrar resultado</button></div>
+        ${canEdit() ? `<div class="ft"><button class="btn quiet${t === nextPending ? ' next' : ''} block" data-act="result" data-table="${t.n}">Registrar resultado</button></div>` : ''}
       </article>`;
   }).join('');
 
@@ -402,7 +412,7 @@ function roundView(main, d) {
       <section>
         <h2 class="sec-title">Mesas</h2>
         <div class="fixtures">${fixtures}</div>
-        <div class="tools leave"><button class="btn quiet" data-act="leave">${icon.exit()}Pausar o cerrar</button></div>
+        ${canEdit() ? `<div class="tools leave"><button class="btn quiet" data-act="leave">${icon.exit()}Pausar o cerrar</button></div>` : ''}
       </section>
       <section>
         <h2 class="sec-title">Tabla</h2>
@@ -410,7 +420,9 @@ function roundView(main, d) {
       </section>
     </div>`;
 
-  if (roundDone) {
+  if (!canEdit()) {
+    dock('');
+  } else if (roundDone) {
     dock(`<button class="btn primary" data-act="next-round">Armar ronda ${round.n + 1}</button>
           <button class="btn secondary" data-act="close-date">${d.kind === 'liga' ? 'Cerrar fecha' : 'Cerrar día'}</button>`);
   } else {
@@ -467,7 +479,7 @@ function viewTabla(main) {
     } else if (l.status === 'cancelled') {
       banner = `<section class="ended cancelled"><p class="t">Liga cancelada</p><p>${esc(l.cancelReason)}</p></section>`;
     }
-    if (l.status === 'active') {
+    if (l.status === 'active' && canEdit()) {
       panel = `
       <div class="row league-tools">
         <button class="btn secondary" data-act="extend-league">${icon.plus()}Ampliar fechas</button>
@@ -492,11 +504,11 @@ function viewJugadores(main) {
   header('Jugadores', plural(st.players.length, 'registrado', 'registrados'));
   main.innerHTML = `
     <div class="narrow">
-      <form class="add" data-form="add-player" autocomplete="off">
+      ${canEdit() ? `<form class="add" data-form="add-player" autocomplete="off">
         <label for="new-player" class="vh">Nombre del jugador</label>
         <input id="new-player" class="field" name="name" placeholder="Nombre del jugador" maxlength="60" enterkeyhint="done" required />
         <button class="btn primary" type="submit">${icon.plus()}Agregar</button>
-      </form>
+      </form>` : ''}
       ${st.players.length ? `
       <div class="panel"><ul class="roster">
         ${[...st.players].sort((a, b) => a.name.localeCompare(b.name, 'es')).map((p) => {
@@ -567,7 +579,7 @@ function viewHistorial(main) {
 
   main.innerHTML = `
     <div class="narrow">
-      ${app.ctx === 'liga' && st.activeLeague && st.players.length ? `<div class="tools" style="padding-top:16px"><button class="btn quiet" data-act="adjust">${icon.scale()}Ajustar puntos</button></div>` : ''}
+      ${app.ctx === 'liga' && st.activeLeague && st.players.length && canEdit() ? `<div class="tools" style="padding-top:16px"><button class="btn quiet" data-act="adjust">${icon.scale()}Ajustar puntos</button></div>` : ''}
       ${entries.length ? `
         <ul class="log">
           ${[...groups].reverse().filter((g) => g.items.length).map((g) => `
@@ -589,54 +601,100 @@ function viewHistorial(main) {
 // ——— Acceso (nube) ———
 function viewGate(main) {
   const g = app.gate;
+  if (g.status === 'no-space') {
+    header('Liga nueva en la nube', '', { bare: true });
+    main.innerHTML = `
+      <section class="empty">
+        <h2>Crea la cuenta del dueño</h2>
+        <p>Quien la crea queda como dueño y luego agrega a los demás organizadores.</p>
+        ${credsForm('create-space', 'Crear liga')}
+      </section>`;
+    dock('');
+    return;
+  }
   const screens = {
-    loading: ['Conectando…', '', ''],
-    'signed-out': ['Liga Commander', 'Entra con tu cuenta de Google para ver y manejar la liga.', '<button class="btn primary" data-act="sign-in">Entrar con Google</button>'],
-    'no-space': ['Liga nueva en la nube', `Aún no hay datos. Al crearla, ${esc(g.email ?? '')} queda como dueño y puede agregar a otros organizadores.`, '<button class="btn primary" data-act="create-space">Crear la liga en la nube</button>'],
-    denied: ['Sin acceso', `La cuenta ${esc(g.email ?? '')} no es organizadora. Pide al dueño de la liga que te agregue.`, '<button class="btn secondary" data-act="sign-out">Usar otra cuenta</button>'],
-    error: ['No se pudo conectar', esc(g.message ?? ''), '<button class="btn secondary" data-act="reload">Reintentar</button>'],
+    loading: ['Conectando…', ''],
+    error: ['No se pudo conectar', `${esc(g.message ?? '')}<div class="row" style="margin-top:18px"><button class="btn secondary" data-act="reload">Reintentar</button></div>`],
   };
-  const [title, text, action] = screens[g.status] ?? screens.loading;
+  const [title, body] = screens[g.status] ?? screens.loading;
   header(title, '', { bare: true });
-  main.innerHTML = text || action ? `<section class="empty"><p>${text}</p>${action ? `<div class="row" style="margin-top:18px">${action}</div>` : ''}</section>` : '';
+  main.innerHTML = body ? `<section class="empty"><p>${body}</p></section>` : '';
   dock('');
+}
+
+function credsForm(form, label) {
+  return `
+    <form class="creds" data-form="${form}" autocomplete="on" novalidate>
+      <label class="label" for="${form}-nick">Nick</label>
+      <input id="${form}-nick" class="field" name="nick" autocomplete="username" autocapitalize="none" spellcheck="false" maxlength="20" required />
+      <label class="label" for="${form}-pass">Contraseña</label>
+      <input id="${form}-pass" class="field" name="password" type="password" autocomplete="${form === 'login' ? 'current-password' : 'new-password'}" minlength="6" required />
+      <p class="err" role="alert"></p>
+      <button class="btn primary block" type="submit">${label}</button>
+    </form>`;
+}
+
+async function submitCreds(form, fn) {
+  const err = form.querySelector('.err');
+  const btn = form.querySelector('[type="submit"]');
+  err.textContent = '';
+  btn.disabled = true;
+  try {
+    await fn(form.nick.value, form.password.value);
+    return true;
+  } catch (e) {
+    err.textContent = e.message;
+    return false;
+  } finally {
+    btn.disabled = false;
+  }
+}
+
+function loginSheet() {
+  openSheet(`
+    ${sheetHead('Entrar como organizador')}
+    <div class="body">${credsForm('login', 'Entrar')}</div>`, (el) => {
+    el.onclick = (ev) => { if (ev.target.closest('[data-act="close-sheet"]')) closeSheet(); };
+    el.onsubmit = async (ev) => {
+      ev.preventDefault();
+      if (await submitCreds(ev.target, (n, p) => app.cloud.signIn(n, p))) { closeSheet(); toast('Sesión iniciada.'); }
+    };
+    el.querySelector('#login-nick').focus();
+  });
 }
 
 function accountSheet() {
   const a = app.account;
-  const isOwner = a.owner === a.email;
+  const isOwner = a.role === 'owner';
   openSheet(`
-    ${sheetHead('Cuenta')}
+    ${sheetHead(a.nick)}
     <div class="body">
-      <p>Conectado como <strong>${esc(a.email)}</strong>${isOwner ? ' (dueño)' : ''}.</p>
-      <h3 class="label" style="margin-top:18px">Organizadores</h3>
+      <h3 class="label">Organizadores</h3>
       <ul class="editors">
-        ${a.editors.map((e) => `<li><span>${esc(e)}</span>${isOwner && e !== a.owner ? `<button class="btn quiet" data-rm="${esc(e)}" aria-label="Quitar a ${esc(e)}">${icon.close()}</button>` : ''}</li>`).join('')}
+        ${a.editors.map((n) => `<li><span>${esc(n)}${n === a.owner ? ' · dueño' : ''}</span>${isOwner && n !== a.owner ? `<button class="btn quiet" data-rm="${esc(n)}" aria-label="Quitar a ${esc(n)}">${icon.close()}</button>` : ''}</li>`).join('')}
       </ul>
-      ${isOwner ? `
-        <form class="add" data-form="add-editor" autocomplete="off" style="padding:12px 0 0">
-          <label for="new-editor" class="vh">Correo de Google</label>
-          <input id="new-editor" class="field" type="email" placeholder="correo@gmail.com" required />
-          <button class="btn primary" type="submit">${icon.plus()}Agregar</button>
-        </form>` : ''}
-      <p class="err" id="acct-err" role="alert"></p>
+      ${isOwner ? `<h3 class="label" style="margin-top:20px">Agregar organizador</h3>${credsForm('add-editor', 'Agregar')}` : ''}
     </div>
     <div class="ft">
       <button class="btn secondary" data-step="sign-out">Cerrar sesión</button>
       <button class="btn primary" data-act="close-sheet">Listo</button>
     </div>`, (el) => {
-    const fail = (err) => { el.querySelector('#acct-err').textContent = err.message; };
     el.onclick = async (ev) => {
       if (ev.target.closest('[data-act="close-sheet"]')) return closeSheet();
-      if (ev.target.closest('[data-step="sign-out"]')) { closeSheet(); return app.cloud.signOut(); }
+      if (ev.target.closest('[data-step="sign-out"]')) { closeSheet(); await app.cloud.signOut(); toast('Sesión cerrada.'); return; }
       const rm = ev.target.closest('[data-rm]')?.dataset.rm;
-      if (rm) { try { await app.cloud.removeEditor(rm); accountSheet(); } catch (err) { fail(err); } }
+      if (rm) {
+        try { await app.cloud.removeEditor(rm); toast(`${rm} ya no es organizador.`); accountSheet(); } catch (err) { toast(err.message, true); }
+      }
     };
     el.onsubmit = async (ev) => {
       ev.preventDefault();
-      const v = el.querySelector('#new-editor').value.trim();
-      if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(v)) return fail(new Error('Escribe un correo válido.'));
-      try { await app.cloud.addEditor(v); toast(`${v} ahora es organizador.`); accountSheet(); } catch (err) { fail(err); }
+      const nick = ev.target.nick.value.trim().toLowerCase();
+      let existed = false;
+      if (await submitCreds(ev.target, async (n, p) => { ({ existed } = await app.cloud.addEditor(n, p)); })) {
+        toast(existed ? `${nick} vuelve a ser organizador con su contraseña anterior.` : `${nick} ahora es organizador.`);
+        accountSheet();
+      }
     };
   });
 }
@@ -1075,6 +1133,8 @@ document.addEventListener('click', async (ev) => {
   const actEl = ev.target.closest('[data-act]');
   const act = actEl?.dataset.act;
   if (!act) return;
+  const readOnlyOk = ['export', 'backup', 'login', 'account', 'reload', 'pick-league'];
+  if (!canEdit() && !readOnlyOk.includes(act)) return;
   const d = st?.open[app.ctx];
   if (act === 'result' && d) resultSheet(d, Number(actEl.dataset.table));
   else if (act === 'next-round' && d) roundSheet(d);
@@ -1082,10 +1142,8 @@ document.addEventListener('click', async (ev) => {
   else if (act === 'leave' && d) leaveSheet(d);
   else if (act === 'adjust') adjustSheet();
   else if (act === 'account') accountSheet();
-  else if (act === 'sign-in') app.cloud.signIn().catch((err) => toast(err.message, true));
-  else if (act === 'sign-out') app.cloud.signOut();
+  else if (act === 'login') loginSheet();
   else if (act === 'reload') location.reload();
-  else if (act === 'create-space') app.cloud.createSpace().catch((err) => toast(err.message, true));
   else if (act === 'upload-local') {
     try { await app.store.restore(app.localStore.log); toast('Datos de este equipo subidos.'); } catch (err) { toast(err.message, true); }
   }
@@ -1111,6 +1169,13 @@ document.addEventListener('change', (ev) => {
 });
 
 document.addEventListener('submit', async (ev) => {
+  if (ev.target.closest('#sheet')) return;
+  const space = ev.target.closest('[data-form="create-space"]');
+  if (space) {
+    ev.preventDefault();
+    await submitCreds(space, (n, p) => app.cloud.createSpace(n, p));
+    return;
+  }
   const form = ev.target.closest('[data-form="add-player"]');
   if (!form) return;
   ev.preventDefault();
@@ -1167,6 +1232,7 @@ async function bootCloud() {
   const { connectCloud } = await import('./cloud.js');
   let wired = null;
   app.cloud = connectCloud(firebaseConfig, SPACE_ID, (state) => {
+    const prevRole = app.account?.role;
     app.account = state;
     if (state.status === 'ready') {
       if (wired !== state.store) {
@@ -1174,7 +1240,8 @@ async function bootCloud() {
         state.store.onWriteError((err) => toast(`No se guardó en la nube: ${err.message}`, true));
       }
       app.store = state.store;
-      app.gate = state.ready ? null : { status: 'loading', email: state.email };
+      app.gate = state.ready ? null : { status: 'loading' };
+      if (prevRole && prevRole !== state.role && sheet().open && !sheet().querySelector('[data-form="add-editor"], [data-form="login"]')) closeSheet();
     } else {
       app.store = createMemoryStore();
       app.gate = state;

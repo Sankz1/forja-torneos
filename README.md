@@ -18,15 +18,18 @@ App web para llevar una liga de Commander desde un solo dispositivo: jugadores, 
 
 ## Datos en la nube (Firebase)
 
-Con Firebase, la liga se guarda en Firestore y se ve igual en el celular y en el PC. Funciona sin internet por un rato y sincroniza al volver. Entran solo los organizadores, con su cuenta de Google.
+Con Firebase, la liga se guarda en Firestore y se ve igual en todos los equipos, en vivo. Cualquiera con el enlace ve las mesas, la tabla y el historial sin iniciar sesión. Solo los organizadores, con **nick y contraseña**, registran.
 
 1. En https://console.firebase.google.com crea un proyecto.
-2. **Authentication > Sign-in method:** activa **Google**. En **Settings > Authorized domains** agrega `sankz1.github.io`.
+2. **Authentication > Sign-in method:** activa **Correo electrónico/contraseña** (sin el enlace por correo).
 3. **Firestore Database:** créala (modo producción). En **Reglas**, pega el contenido de `firestore.rules` y publica.
 4. **Configuración del proyecto > Tus apps > Web (</>):** registra la app y copia el objeto `firebaseConfig` en `src/firebase-config.js`.
-5. Publica. La primera persona que entra crea la liga en la nube y queda como dueña; desde el botón de cuenta (arriba) agrega a los demás organizadores por correo.
+5. Publica. La primera vez, la app pide crear la cuenta del dueño (nick y contraseña). Desde el botón redondo de arriba, el dueño agrega organizadores con su nick y una contraseña.
 
-Si `firebaseConfig` es `null`, la app guarda solo en el navegador (IndexedDB). Datos que ya estén en un equipo se pueden subir a la nube vacía desde la pantalla inicial.
+Notas:
+- Por debajo, cada nick es un usuario de Firebase con el correo interno `nick@liga-commander.app`; nadie lo ve.
+- Para cambiar una contraseña olvidada: en Firebase > Authentication borra ese usuario y el dueño lo vuelve a agregar.
+- Si `firebaseConfig` es `null`, la app guarda solo en el navegador (IndexedDB).
 
 ## Desarrollo
 
