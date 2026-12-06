@@ -1,6 +1,6 @@
 import {
   replay, standings, movement, tableSizes, POINTS,
-  createLeague, extendLeague, cancelLeague, deleteLeague, setIdFactory,
+  createLeague, extendLeague, cancelLeague, deleteLeague, setIdFactory, finishOrder,
   addPlayer, openDate, recordResult, nextRound, closeDate, adjust,
 } from './league.js';
 import { firebaseConfig, SPACE_ID } from './firebase-config.js';
@@ -101,6 +101,7 @@ function attempt(fn) {
     return null;
   }
 }
+attempt.quiet = (fn) => { try { return fn(); } catch { return null; } };
 
 // ——— Aviso ———
 let toastTimer;
@@ -399,11 +400,12 @@ function roundView(main, d) {
   header(dateTitle(d), `Ronda ${round.n} · ${done} de ${round.tables.length} mesas registradas`);
 
   const nextPending = pending[0];
+  const arrival = new Map(finishOrder(round).map((t, k) => [t.n, k + 1]));
   const fixtures = round.tables.map((t) => {
     if (t.result) {
       return `
-      <article class="fixture" data-state="sealed" aria-label="Mesa ${t.n}, registrada">
-        <div class="hd">Mesa ${t.n}<span class="state sealed">${icon.lock()}Registrada</span></div>
+      <article class="fixture" data-state="sealed" aria-label="Mesa ${t.n}, terminó ${arrival.get(t.n)}.ª">
+        <div class="hd">Mesa ${t.n}<span class="state sealed">${icon.lock()}Terminó ${arrival.get(t.n)}.ª</span></div>
         ${t.result.order.map((id, i) => `
           <div class="seat"><span class="n">${i + 1}</span><span class="who">${esc(name(id))}</span><span class="pts">+${t.result.points[id]}</span></div>`).join('')}
       </article>`;
@@ -423,6 +425,7 @@ function roundView(main, d) {
       <section>
         <h2 class="sec-title">Mesas</h2>
         <div class="fixtures">${fixtures}</div>
+        ${round.n > 1 ? prevRoundView(d.rounds[round.n - 2]) : ''}
         ${canEdit() ? `<div class="tools leave"><button class="btn quiet" data-act="leave">${icon.exit()}Pausar o cerrar</button></div>` : ''}
       </section>
       <section>
@@ -439,6 +442,23 @@ function roundView(main, d) {
   } else {
     dock(`<button class="btn primary" data-act="result" data-table="${pending[0].n}">Registrar mesa ${pending[0].n}</button>`, { mobileOnly: true });
   }
+}
+
+/** Resultados de la ronda anterior, en el orden en que terminaron las mesas. */
+function prevRoundView(r) {
+  const tables = finishOrder(r);
+  if (!tables.length) return '';
+  return `
+    <details class="prev-round">
+      <summary>Resultados de la ronda ${r.n}</summary>
+      <ol class="prev-list">
+        ${tables.map((t, k) => `
+          <li>
+            <p class="t">Mesa ${t.n} · terminó ${k + 1}.ª</p>
+            <ol class="order">${t.result.order.map((id, i) => `<li><b>${i + 1}</b><span>${esc(name(id))}</span><span>+${t.result.points[id]}</span></li>`).join('')}</ol>
+          </li>`).join('')}
+      </ol>
+    </details>`;
 }
 
 // ——— Vista: Tabla ———
@@ -796,19 +816,41 @@ function resultSheet(d, tableN) {
   draw();
 }
 
+function seeded(seed) {
+  let a = Math.floor(seed * 2 ** 31);
+  return () => {
+    a |= 0; a = (a + 0x6d2b79f5) | 0;
+    let t = Math.imul(a ^ (a >>> 15), 1 | a);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+
 function roundSheet(d) {
   const round = d.rounds[d.rounds.length - 1];
   const prev = round.tables.flatMap((t) => t.seats);
   const list = tableFor(d.kind === 'liga' ? d.leagueId : d.id);
+  const inList = new Set(list.map((r) => r.id));
+  const all = [...list.map((r) => r.id), ...st.players.filter((p) => !inList.has(p.id)).map((p) => p.id)];
+  const seed = Math.random(); // la vista previa y lo que se guarda usan el mismo sorteo de desempates
+  const plan = () => attempt.quiet(() => nextRound(st, d.id, [...app.picked], seeded(seed)));
   app.pickedFor = null;
   const key = `round-${d.id}-${round.n + 1}`;
+  const preview = () => {
+    const e = plan();
+    if (!e) return '';
+    return `<ol class="seat-preview" aria-label="Mesas de la ronda ${round.n + 1}">${e.tables.map((seats, k) => `<li><b>Mesa ${k + 1}</b><span>${seats.map((id) => esc(name(id))).join(' · ')}</span></li>`).join('')}</ol>`;
+  };
   const draw = () => {
     openSheet(`
       ${sheetHead(`Ronda ${round.n + 1}`)}
       <div class="body" style="padding-left:0;padding-right:0">
-        <p style="padding:0 20px 12px">Se sienta por la ${d.kind === 'liga' ? 'tabla de la liga' : 'tabla del día'}: los cuatro primeros en la mesa 1, los siguientes en la 2. Desmarca a quien ya no juega.</p>
-        ${pickList({ all: list.map((r) => r.id), default: prev }, key, list)}
+        <p style="padding:0 20px 12px">${d.kind === 'liga'
+          ? `Por la ronda ${round.n}: primero todos los 1.º (según qué mesa terminó antes), luego los 2.º, 3.º y 4.º.`
+          : 'Por la tabla del día.'} Desmarca a quien ya no juega.</p>
+        ${pickList({ all, default: prev }, key, list)}
         ${planBox()}
+        <div id="seat-preview">${preview()}</div>
       </div>
       <div class="ft">
         <button class="btn secondary" data-act="close-sheet">Cancelar</button>
@@ -818,13 +860,17 @@ function roundSheet(d) {
         if (ev.target.closest('[data-act="close-sheet"]')) return closeSheet();
         if (handlePickTools(ev, list)) return draw();
         if (ev.target.closest('[data-step="seat"]')) {
-          const entry = attempt(() => nextRound(st, d.id, [...app.picked]));
+          const entry = attempt(() => nextRound(st, d.id, [...app.picked], seeded(seed)));
           if (!entry) return;
           closeSheet();
           await commit(entry, `Ronda ${round.n + 1} armada.`);
         }
       };
-      el.onchange = (ev) => { if (handlePick(ev)) syncPlan(el, true); };
+      el.onchange = (ev) => {
+        if (!handlePick(ev)) return;
+        syncPlan(el, true);
+        el.querySelector('#seat-preview').innerHTML = preview();
+      };
     });
   };
   draw();

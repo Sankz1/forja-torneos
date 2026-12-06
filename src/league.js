@@ -460,8 +460,41 @@ export function nextRound(st, dateId, attendeeIds, rng = Math.random) {
   if (pendingTables(last).length) throw new Error('Hay mesas pendientes por registrar.');
   const playing = new Set(attendeeIds ?? d.attendees);
   const scope = d.kind === 'liga' ? d.leagueId : d.id;
-  const order = seatingOrder(rank(allRows(st, scope)).filter((r) => playing.has(r.id)), rng);
+  // Liga: por la ronda anterior. Casual: por la tabla del día.
+  const order = d.kind === 'liga'
+    ? roundOrder(st, last, playing, rng)
+    : seatingOrder(rank(allRows(st, scope)).filter((r) => playing.has(r.id)), rng);
   return { type: 'round-seat', dateId, round: d.rounds.length + 1, tables: seat(order) };
+}
+
+/** Mesas de una ronda en el orden en que terminaron (la primera sellada, primero). */
+export function finishOrder(round) {
+  return round.tables.filter((t) => t.result).sort((a, b) => a.result.seq - b.result.seq);
+}
+
+/**
+ * Orden para sentar la siguiente ronda de una fecha de liga: todos los 1.º
+ * de la ronda anterior, luego los 2.º, 3.º y 4.º; dentro de cada puesto, en
+ * el orden en que terminaron sus mesas. Se corta en mesas en cascada. Quien
+ * no juega se salta; quien se suma va al final, por la tabla de la liga.
+ */
+export function roundOrder(st, round, playing, rng = Math.random) {
+  const tables = finishOrder(round);
+  const out = [];
+  for (let pos = 0; pos < MAX_TABLE; pos++) {
+    for (const t of tables) {
+      const id = t.result.order[pos];
+      if (id && playing.has(id)) out.push(id);
+    }
+  }
+  const seen = new Set(out);
+  const d = st.dates.find((x) => x.rounds.includes(round));
+  const extra = [...playing].filter((id) => !seen.has(id));
+  if (extra.length) {
+    const rows = d?.leagueId ? rank(allRows(st, d.leagueId)) : st.players.map((p) => ({ id: p.id, points: 0, wins: 0, played: 0 }));
+    out.push(...seatingOrder(rows.filter((r) => extra.includes(r.id)), rng));
+  }
+  return out;
 }
 
 /**
