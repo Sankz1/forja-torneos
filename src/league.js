@@ -79,9 +79,16 @@ const nextId = (prefix, n) => (makeId ? `${prefix}${makeId()}` : `${prefix}${n}`
 export function replay(log) {
   const deletes = log.filter((e) => e.type === 'league-delete');
   if (!deletes.length) return replayCore(log);
-  const first = replayCore(log.filter((e) => e.type !== 'league-delete'));
-  const hidden = (e) => deletes.some((x) => x.seq > e.seq && first.entryLeague.get(e.seq) === x.leagueId);
-  const st = replayCore(log.filter((e) => e.type !== 'league-delete' && !hidden(e)));
+  // Cada borrado se aplica sobre el estado que dejaron los borrados anteriores,
+  // en orden: así una liga creada después de borrar otra también se puede borrar.
+  let kept = log.filter((e) => e.type !== 'league-delete');
+  for (const x of deletes) {
+    const before = replayCore(kept.filter((e) => e.seq < x.seq));
+    const gone = new Set();
+    for (const [seq, leagueId] of before.entryLeague) if (leagueId === x.leagueId) gone.add(seq);
+    if (gone.size) kept = kept.filter((e) => !gone.has(e.seq));
+  }
+  const st = replayCore(kept);
   st.entries = log;
   return st;
 }

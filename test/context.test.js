@@ -180,3 +180,25 @@ test('legacy logs: league-setup becomes league l1 and later setups extend it', (
   assert.equal(st.activeLeague.id, 'l1');
   assert.equal(st.activeLeague.dates, 5);
 });
+
+test('deleting a second league works after an earlier league was deleted', () => {
+  const log = base();
+  apply(log, openDate(replay(log), ids(log), first, 'liga'));
+  sealAll(log, replay(log).open.liga);
+  apply(log, deleteLeague(replay(log), 'l1'));
+  apply(log, createLeague(replay(log), 6));
+  const l2 = replay(log).activeLeague.id;
+  apply(log, openDate(replay(log), ids(log), first, 'liga'));
+  sealAll(log, replay(log).open.liga);
+  apply(log, closeDate(replay(log), replay(log).open.liga.id));
+  apply(log, deleteLeague(replay(log), l2));
+  let st = replay(log);
+  assert.equal(st.leagues.length, 0);
+  assert.equal(st.dates.length, 0);
+  assert.equal(st.activeLeague, null);
+  apply(log, createLeague(st, 2));
+  st = replay(log);
+  assert.equal(st.leagues.length, 1);
+  assert.equal(st.activeLeague.dates, 2);
+  assert.equal(st.activeLeague.n, 1);
+});
