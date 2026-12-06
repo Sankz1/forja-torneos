@@ -20,7 +20,15 @@ colors:
   alert-red: "#ff6b70"
   red-ink: "#2a0608"
   backdrop: "rgba(4, 10, 24, 0.72)"
+  podium-silver: "#cfd6df"
+  podium-bronze: "#d38c4f"
 typography:
+  export-display:
+    fontFamily: "Cinzel, Georgia, serif"
+    fontSize: "84px"
+    fontWeight: 800
+    lineHeight: 1
+    letterSpacing: "0"
   display:
     fontFamily: "Barlow Condensed, Barlow, system-ui, sans-serif"
     fontSize: "clamp(30px, 8.4vw, 44px)"
@@ -260,6 +268,7 @@ A broadcast palette: deep navy for everything that recedes, and three saturated 
 
 **Display Font:** Barlow Condensed 700 (with Barlow, system-ui)
 **Body Font:** Barlow 400 / 700 (with system-ui, -apple-system, Segoe UI)
+**Export Display Font:** Cinzel 600-900 (variable, with Georgia), only inside the exported standings image.
 
 **Character:** A sports-graphics pairing. The condensed face does the shouting (scores, positions, controls) in uppercase; the regular face carries names so a player can find themselves quickly. Both are self-hosted woff2, Latin and Latin Extended subsets.
 
@@ -365,7 +374,15 @@ Mobile: fixed deep-night bar of four equal tabs, 24px icon over a 13px uppercase
 The matchday title over a horizontal gradient from panel-lift into the ground, closed by the 3px green rule, with a muted line of players, tables and recorded count beneath.
 
 ### Exported standings image
-A 1080 by 1350 PNG (growing taller if rows overflow) that repeats the standings table: panel header band with an 8px green rule, a 96px condensed uppercase title, alternating navy rows, the leader's position in the same trophy-gold chip with a navy numeral (8px radius at export scale) and gold points, green and red arrows, and the scoring key in the footer. The subtitle reads "Liga Commander · N de X fechas jugadas" for the league or "Liga Commander · Día casual" for a casual day, followed by the date. Demo data is labelled in gold.
+The one surface that leaves the broadcast world. It follows the league's own poster style: a 1080px-wide PNG (1350px minimum, taller when rows overflow) on a near-black ground with ember-red corner glows and scattered embers, framed in grey stone with a thin glowing red inner line and red diamond studs. Everything engraved is Cinzel (warm off-white gradient, soft red glow).
+
+- **Title plate:** chamfered stone plate with "LIGA COMMANDER" and the edition line (league name, "· final" or "· cancelada", or "Día casual"). Under it one Barlow line with the date, league progress and day.
+- **Podium (top 3):** three cards, 1st in the centre and taller, 2nd left, 3rd right. Each card shows the commander's art crop (Scryfall) full-bleed, darkened toward the bottom, with a metal frame and a round medal on the top edge in the place's tier: gold (`trophy-gold`), silver (`podium-silver`), bronze (`podium-bronze`). A tie shares the tier colour. Text, bottom-up: card name and artist credit (italic Barlow), tables won, points (large Cinzel in the tier colour + "PTS"), player name. Without a commander the card shows a tier-coloured glow instead of art.
+- **Table (4th onward):** stone-framed, columns PUESTO · JUGADOR · PUNTOS · PARTIDAS GANADAS, alternating near-black rows, Cinzel numerals and names.
+- **Footer plate:** optional text chosen when exporting (e.g. "Premiación a Top 4").
+- Demo data is labelled in gold, bottom right.
+
+The organizer types each podium player's commander before exporting; names autocomplete from Scryfall and are remembered on that device.
 
 ### Motion
 One authored move: after a result is sealed, standings rows slide from their old rank to the new one with a FLIP transform and a brief green wash that fades out (320ms, `cubic-bezier(0.16, 1, 0.3, 1)`). Everything else is short state feedback (120 to 300ms). Reduced motion turns all of it off.
@@ -381,7 +398,7 @@ One authored move: after a result is sealed, standings rows slide from their old
 - **Do** show disabled filled buttons as panel-lift with disabled ink.
 - **Do** mark a selected option with a 2px green inset ring and a green label, never with a filled green card.
 - **Do** use the 3px gold focus ring with a 2px offset on every interactive element.
-- **Do** keep the exported image in the same palette, type and row structure as the in-app table.
+- **Do** credit the card name and artist on every podium card that uses commander art.
 
 ### Don't:
 - **Don't** use white cards, a blue primary button or a plain unruled ranking list.

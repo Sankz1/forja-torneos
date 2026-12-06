@@ -1,0 +1,56 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Vista previa · imagen exportada</title>
+  <link rel="stylesheet" href="../src/styles.css" />
+  <style>
+    body { padding: 24px; }
+    .grid { display: flex; flex-wrap: wrap; gap: 24px; align-items: flex-start; }
+    figure { margin: 0; display: grid; gap: 8px; }
+    figcaption { font: 700 14px var(--font-num); text-transform: uppercase; letter-spacing: 0.06em; color: var(--muted); }
+    canvas { width: 420px; height: auto; border-radius: 8px; box-shadow: 0 0 0 1px var(--line); }
+    .bar { display: flex; gap: 12px; align-items: center; margin-bottom: 20px; }
+  </style>
+</head>
+<body>
+  <div class="bar">
+    <h1 style="font: 700 28px var(--font-num); text-transform: uppercase">Imagen exportada · vista previa</h1>
+    <label><input type="checkbox" id="big" /> Tamaño real</label>
+  </div>
+  <div class="grid" id="grid"></div>
+  <script type="module">
+    // Solo para desarrollo: muestra la imagen con datos de ejemplo y se
+    // actualiza sola al guardar src/export.js (Vite HMR recarga la página).
+    import { replay, standings } from '../src/league.js';
+    import { demoLog } from '../src/demo.js';
+    import { renderStandingsImage, loadCommanderArt } from '../src/export.js';
+    const log = demoLog();
+    const st = replay(log);
+    const names = ['Halo', 'Camilito', 'Kevin', 'Lout', 'Rodro', 'Devia', 'David', 'Sara', 'Adrian', 'Villa', 'Thinker', 'Aleck', 'Cristian D.', 'Daniela', 'Sergio'];
+    const ref = [34, 30, 29, 28, 27, 21, 19, 14, 13, 12, 11, 7, 5, 4, 4].map((p, i) => ({ id: 'r' + i, name: names[i], points: p, wins: [6, 5, 2, 3, 5, 1, 1, 1, 0, 2, 1, 1, 0, 0, 0][i], played: 12, rank: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 14][i] }));
+    const art = (n) => loadCommanderArt(n).catch(() => null);
+    const cases = async () => [
+      { label: 'Como la referencia (15 jugadores)', title: 'Liga Commander', edition: '2da Edición', info: 'Fecha 8 de 8 · 20 de diciembre de 2026', footer: 'Premiación a Top 4', rows: ref, podium: await Promise.all(["Atraxa, Praetors' Voice", 'Edgar Markov', 'The Ur-Dragon'].map(art)) },
+      { label: 'Liga en curso, sin comandantes', title: 'Liga Commander', edition: 'Liga 1', info: 'Fecha 3 de 8 · ronda 2 en juego', rows: standings(st, st.league.id), podium: [] },
+      { label: 'Día casual (7)', title: 'Día casual', info: '15 de noviembre de 2026', rows: standings(st, st.lastCasual.id), podium: await Promise.all(['Krenko, Mob Boss', 'Meren of Clan Nel Toth', 'Yuriko'].map(art)) },
+    ];
+    const grid = document.getElementById('grid');
+    const draw = async () => {
+      grid.innerHTML = '';
+      for (const c of await cases()) {
+        const cv = await renderStandingsImage({ ...c, demo: true });
+        cv.style.width = document.getElementById('big').checked ? cv.width + 'px' : '420px';
+        const fig = document.createElement('figure');
+        fig.innerHTML = `<figcaption>${c.label} · ${cv.width}×${cv.height}</figcaption>`;
+        fig.append(cv);
+        grid.append(fig);
+      }
+      document.body.dataset.ready = '1';
+    };
+    document.getElementById('big').onchange = draw;
+    draw();
+  </script>
+</body>
+</html>

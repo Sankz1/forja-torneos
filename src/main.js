@@ -5,7 +5,7 @@ import {
 } from './league.js';
 import { firebaseConfig, SPACE_ID } from './firebase-config.js';
 import { createStore, createMemoryStore } from './store.js';
-import { renderStandingsImage, shareCanvas } from './export.js';
+import { renderStandingsImage, shareCanvas, loadCommanderArt, suggestCards } from './export.js';
 import { icon } from './icons.js';
 
 const $ = (sel) => document.querySelector(sel);
@@ -1234,32 +1234,99 @@ function syncPlan(root, inSheet = false) {
 }
 
 // ——— Exportar y copias ———
-async function exportImage() {
+// Comandantes y pie de la imagen: se recuerdan en este equipo para la próxima vez.
+const EXPORT_KEY = 'liga-export';
+function exportPrefs() {
+  try { return JSON.parse(localStorage.getItem(EXPORT_KEY)) ?? {}; } catch { return {}; }
+}
+function saveExportPrefs(p) {
+  try { localStorage.setItem(EXPORT_KEY, JSON.stringify(p)); } catch { /* sin almacenamiento: no se recuerda */ }
+}
+
+function exportSheet() {
   const target = tablaTarget();
   if (!target) return;
   const list = tableFor(target.scope);
-  let title;
-  let subtitle;
+  const top = list.slice(0, 3);
+  const prefs = exportPrefs();
+  const cmd = prefs.commanders ?? {};
+  const medal = ['oro', 'plata', 'bronce'];
+  openSheet(`
+    ${sheetHead('Exportar imagen')}
+    <div class="body">
+      <p>Escribe el comandante de cada jugador del podio para poner su arte de fondo. Puedes dejarlo vacío.</p>
+      <datalist id="cmd-list"></datalist>
+      ${top.map((r, i) => `
+        <label class="label cmd-label" for="cmd-${i}"><span class="podium-dot ${medal[i]}" aria-hidden="true"></span>${r.rank}.º · ${esc(r.name)}</label>
+        <input class="field wide" id="cmd-${i}" data-player="${r.id}" list="cmd-list" autocomplete="off" spellcheck="false" placeholder="Nombre del comandante (en inglés)" value="${esc(cmd[r.id] ?? '')}">`).join('')}
+      <label class="label" for="exp-footer">Texto del pie (opcional)</label>
+      <input class="field wide" id="exp-footer" maxlength="40" placeholder="Ej. Premiación a Top 4" value="${esc(prefs.footer ?? '')}">
+      <p class="err" id="exp-err" role="alert"></p>
+    </div>
+    <div class="ft">
+      <button class="btn secondary" data-act="close-sheet">Cancelar</button>
+      <button class="btn gold" data-step="go">${icon.share()}Crear imagen</button>
+    </div>`, (el) => {
+    const dl = el.querySelector('#cmd-list');
+    let timer;
+    el.oninput = (ev) => {
+      if (!ev.target.matches('[data-player]')) return;
+      clearTimeout(timer);
+      const q = ev.target.value;
+      timer = setTimeout(async () => {
+        const names = await suggestCards(q);
+        dl.innerHTML = names.map((n) => `<option value="${esc(n)}"></option>`).join('');
+      }, 220);
+    };
+    el.onclick = async (ev) => {
+      if (ev.target.closest('[data-act="close-sheet"]')) return closeSheet();
+      const go = ev.target.closest('[data-step="go"]');
+      if (!go || go.disabled) return;
+      const err = el.querySelector('#exp-err');
+      err.textContent = '';
+      const inputs = [...el.querySelectorAll('[data-player]')];
+      const footer = el.querySelector('#exp-footer').value.trim();
+      for (const inp of inputs) cmd[inp.dataset.player] = inp.value.trim();
+      saveExportPrefs({ commanders: cmd, footer });
+      go.disabled = true;
+      go.lastChild.textContent = 'Buscando arte…';
+      const missing = [];
+      const podium = await Promise.all(inputs.map((inp) => loadCommanderArt(inp.value).catch(() => { missing.push(inp.value.trim()); return null; })));
+      if (missing.length) {
+        go.disabled = false;
+        go.lastChild.textContent = 'Crear imagen';
+        err.textContent = `No encontré: ${missing.join(', ')}. Revisa el nombre o déjalo vacío.`;
+        return;
+      }
+      try {
+        await exportImage(target, list, podium, footer);
+        closeSheet();
+      } catch {
+        go.disabled = false;
+        go.lastChild.textContent = 'Crear imagen';
+        err.textContent = 'No se pudo crear la imagen.';
+      }
+    };
+  });
+}
+
+async function exportImage(target, list, podium, footer) {
+  let title = 'Liga Commander';
+  let edition;
+  let info;
   if (target.kind === 'liga') {
     const l = target.league;
-    title = l.status === 'finished' ? `Tabla final · ${leagueName(l)}`
-      : l.status === 'cancelled' ? `${leagueName(l)} · cancelada`
-        : (scopeLabel(target.lastDate) ?? `Tabla · ${leagueName(l)}`);
-    subtitle = `${leagueName(l)} · ${leagueDatesText(l)}`;
+    edition = l.status === 'finished' ? `${leagueName(l)} · final` : l.status === 'cancelled' ? `${leagueName(l)} · cancelada` : leagueName(l);
+    info = [scopeLabel(target.lastDate), leagueDatesText(l)].filter(Boolean).join(' · ');
   } else {
-    title = scopeLabel(target.date);
-    subtitle = 'Día casual';
+    edition = 'Día casual';
   }
-  const when = target.lastDate ? new Date(target.lastDate.at) : new Date();
-  const canvas = await renderStandingsImage({
-    title,
-    subtitle: `${subtitle} · ${fmtShort.format(when)}`,
-    rows: list,
-    moves: movesFor(target.scope),
-    demo: app.demo,
-  });
-  const slug = title.toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
-  const how = await shareCanvas(canvas, `liga-commander-${slug}.png`);
+  const when = target.lastDate ? new Date(target.lastDate.at) : target.date ? new Date(target.date.at) : new Date();
+  info = [info, fmtShort.format(when)].filter(Boolean).join(' · ');
+  const canvas = await renderStandingsImage({ title, edition, info, footer, rows: list, podium, demo: app.demo });
+  const name = `${title} ${edition}`;
+  const slug = name.toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
+  const how = await shareCanvas(canvas, `${slug}.png`);
   if (how === 'downloaded') toast('Imagen descargada.');
 }
 
@@ -1317,7 +1384,7 @@ document.addEventListener('click', async (ev) => {
   else if (act === 'edit-player') { const p = st.playerById.get(actEl.dataset.player); if (p) playerSheet(p); }
   else if (act === 'delete-league') { const l = st.leagueById.get(actEl.dataset.league); if (l) deleteLeagueSheet(l); }
   else if (act === 'extend-league') extendSheet();
-  else if (act === 'export') exportImage().catch(() => toast('No se pudo crear la imagen.', true));
+  else if (act === 'export') exportSheet();
   else if (act === 'backup') downloadBackup();
   else if (act === 'create-league') {
     const v = Number(String($('#league-dates').value).trim());
