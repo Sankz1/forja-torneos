@@ -38,7 +38,7 @@ function friendly(err) {
 // Firestore no admite listas anidadas (las mesas de una ronda lo son): el
 // contenido de cada entrada se guarda como texto JSON en `data`.
 const pack = (e, at, i, by) => {
-  const { seq, at: _at, by: _by, ...rest } = e;
+  const { seq, at: _at, by: _by, _id, ...rest } = e;
   return { type: e.type, at, i, by, data: JSON.stringify(rest) };
 };
 const unpack = (d) => {
@@ -52,7 +52,7 @@ function ordered(docs) {
   return docs
     .map(unpack)
     .sort((a, b) => (a.at < b.at ? -1 : a.at > b.at ? 1 : (a.i ?? 0) - (b.i ?? 0) || (a.id < b.id ? -1 : 1)))
-    .map(({ id, i, ...e }, n) => ({ ...e, seq: n + 1 }));
+    .map(({ id, i, ...e }, n) => ({ ...e, _id: id, seq: n + 1 }));
 }
 
 /**
@@ -97,6 +97,19 @@ export function connectCloud(config, spaceId, onState) {
       // la vista local se actualiza al instante.
       batch.commit().catch((err) => onWriteError(friendly(err)));
       return list;
+    },
+    /** Elimina de la nube entradas que ya no aportan (ver prunable). */
+    async prune(seqs) {
+      if (role() === 'viewer' || !seqs.size) return;
+      const ids = log.filter((e) => seqs.has(e.seq)).map((e) => e._id).filter(Boolean);
+      // Primero lo oculto y al final las marcas de borrado: si se corta a medias, sigue oculto.
+      const markers = new Set(log.filter((e) => seqs.has(e.seq) && e.type === 'league-delete').map((e) => e._id));
+      const ordered = [...ids.filter((id) => !markers.has(id)), ...ids.filter((id) => markers.has(id))];
+      for (let k = 0; k < ordered.length; k += 400) {
+        const batch = writeBatch(db);
+        for (const id of ordered.slice(k, k + 400)) batch.delete(doc(logRef, id));
+        await batch.commit();
+      }
     },
     /** Sube un registro completo (copia o datos locales) a una nube vacía. */
     async restore(data) {

@@ -1,6 +1,6 @@
 import {
   replay, standings, movement, tableSizes, POINTS,
-  createLeague, extendLeague, cancelLeague, deleteLeague, setIdFactory, finishOrder,
+  createLeague, extendLeague, cancelLeague, deleteLeague, setIdFactory, finishOrder, prunable,
   addPlayer, openDate, recordResult, nextRound, closeDate, adjust,
 } from './league.js';
 import { firebaseConfig, SPACE_ID } from './firebase-config.js';
@@ -91,6 +91,26 @@ async function commit(entries, okMsg) {
   refresh();
   render();
   if (okMsg) toast(okMsg);
+  const types = [].concat(entries).map((e) => e.type);
+  if (types.includes('league-delete') || types.includes('date-open')) tidy();
+}
+
+/** Elimina del almacenamiento lo que ya no aporta (ligas borradas, casual reemplazado). */
+let tidying = false;
+async function tidy() {
+  if (tidying || !canEdit() || !app.store.prune) return;
+  const seqs = prunable(app.store.log);
+  if (!seqs.size) return;
+  tidying = true;
+  try {
+    await app.store.prune(seqs);
+    refresh();
+    render();
+  } catch {
+    // Sin conexión o sin permiso: queda oculto y se intenta otra vez después.
+  } finally {
+    tidying = false;
+  }
 }
 
 function attempt(fn) {
@@ -357,6 +377,7 @@ function newLeagueScreen(main, last) {
     <section class="ended ${last.status}">
       <p class="t">${leagueName(last)} ${leagueStatusText(last)}</p>
       ${last.status === 'finished' && champ.length ? `<p>${champ.length > 1 ? 'Campeones' : 'Campeón'}: <strong>${champ.map((r) => esc(r.name)).join(' · ')}</strong></p>` : ''}
+      <div class="row" style="margin-top:12px"><button class="btn secondary" data-act="delete-league" data-league="${last.id}">${icon.close()}Borrar esta liga</button></div>
     </section>` : ''}
     <section class="empty">
       <h2>¿Cuántas fechas se juegan?</h2>
@@ -509,6 +530,9 @@ function viewTabla(main) {
       banner = `<div class="champ">${icon.trophy()}<p class="n">${leaders.length > 1 ? 'Campeones' : 'Campeón'}: ${leaders.map((r) => esc(r.name)).join(' · ')}</p></div>`;
     } else if (l.status === 'cancelled') {
       banner = `<section class="ended cancelled"><p class="t">Liga cancelada</p><p>${esc(l.cancelReason)}</p></section>`;
+    }
+    if (l.status !== 'active' && canEdit()) {
+      panel = `<div class="row league-tools"><button class="btn secondary" data-act="delete-league" data-league="${l.id}">${icon.close()}Borrar liga</button></div>`;
     }
     if (l.status === 'active' && canEdit()) {
       panel = `
@@ -943,6 +967,35 @@ function leaveSheet(d) {
   });
 }
 
+function deleteLeagueSheet(l) {
+  openSheet(`
+    ${sheetHead(`Borrar ${leagueName(l)}`)}
+    <div class="body">
+      <div class="seal warn">${icon.close()}<p><strong>Esto no se puede deshacer.</strong> Se borran ${leagueName(l)}, sus ${plural(l.dateIds.length, 'fecha', 'fechas')}, resultados y ajustes. Los jugadores se conservan.</p></div>
+      <label class="label" for="delete-confirm">Escribe BORRAR para confirmar</label>
+      <input id="delete-confirm" class="field" style="width:100%" autocomplete="off" autocapitalize="characters" />
+      <p class="err" id="delete-err" role="alert"></p>
+    </div>
+    <div class="ft">
+      <button class="btn secondary" data-act="close-sheet">Volver</button>
+      <button class="btn danger" data-step="confirm">Borrar liga</button>
+    </div>`, (el) => {
+    el.onclick = async (ev) => {
+      if (ev.target.closest('[data-act="close-sheet"]')) return closeSheet();
+      if (!ev.target.closest('[data-step="confirm"]')) return;
+      try {
+        if (el.querySelector('#delete-confirm').value.trim().toUpperCase() !== 'BORRAR') throw new Error('Escribe BORRAR para confirmar.');
+        const entry = deleteLeague(st, l.id);
+        closeSheet();
+        app.tablaLeague = null;
+        await commit(entry, `${leagueName(l)} borrada.`);
+      } catch (e) {
+        el.querySelector('#delete-err').textContent = e.message;
+      }
+    };
+  });
+}
+
 function cancelLeagueSheet() {
   const l = st.activeLeague;
   let mode = 'archive';
@@ -1206,6 +1259,7 @@ document.addEventListener('click', async (ev) => {
     try { await app.store.restore(app.localStore.log); toast('Datos de este equipo subidos.'); } catch (err) { toast(err.message, true); }
   }
   else if (act === 'cancel-league') cancelLeagueSheet();
+  else if (act === 'delete-league') { const l = st.leagueById.get(actEl.dataset.league); if (l) deleteLeagueSheet(l); }
   else if (act === 'extend-league') extendSheet();
   else if (act === 'export') exportImage().catch(() => toast('No se pudo crear la imagen.', true));
   else if (act === 'backup') downloadBackup();
@@ -1295,6 +1349,7 @@ async function boot() {
   refresh();
   app.view = VIEWS.some(([v]) => v === location.hash.slice(1)) ? location.hash.slice(1) : 'ronda';
   render();
+  if (!app.demo) tidy();
 }
 
 async function bootCloud() {
@@ -1331,6 +1386,7 @@ async function bootCloud() {
     }
     refresh();
     render();
+    if (state.status === 'ready' && state.ready && state.role !== 'viewer') tidy();
   });
 }
 

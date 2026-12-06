@@ -37,6 +37,13 @@ export async function createStore() {
       log = [...log, ...stamped];
       return stamped;
     },
+    /** Elimina entradas que ya no aportan (ligas borradas, días casuales reemplazados). */
+    async prune(seqs) {
+      if (!seqs.size) return;
+      const kept = log.filter((e) => !seqs.has(e.seq)).map((e, i) => ({ ...e, seq: i + 1 }));
+      await tx(db, 'readwrite', (s) => { s.clear(); for (const e of kept) s.add(e); });
+      log = kept;
+    },
     /** Solo para borrar una liga, con confirmación escrita del usuario. */
     async replaceAll(entries) {
       const clean = validateBackup(entries);
@@ -64,6 +71,7 @@ export function createMemoryStore(seed = []) {
       return stamped;
     },
     async replaceAll(entries) { log = validateBackup(entries); },
+    async prune(seqs) { log = log.filter((e) => !seqs.has(e.seq)).map((e, i) => ({ ...e, seq: i + 1 })); },
     async restore() { throw new Error('La demostración no restaura copias.'); },
   };
 }

@@ -3,7 +3,8 @@ rules_version = '2';
 // Liga Commander: cualquiera ve la liga; solo los organizadores registran.
 // - Los organizadores entran con nick y contraseña (Firebase Auth con correo
 //   interno nick@liga-commander.app). Sus correos están en `editors`.
-// - El registro es solo de agregar: nadie edita ni borra entradas.
+// - Las entradas no se editan. Los organizadores pueden eliminar las que ya
+//   no aportan (ligas borradas, días casuales reemplazados).
 // - Solo el dueño cambia la lista de organizadores.
 service cloud.firestore {
   match /databases/{database}/documents {
@@ -34,7 +35,8 @@ service cloud.firestore {
           && request.resource.data.type is string
           && request.resource.data.data is string
           && request.resource.data.data.size() < 20000;
-        allow update, delete: if false;
+        allow delete: if isEditor(s);
+        allow update: if false;
       }
     }
   }

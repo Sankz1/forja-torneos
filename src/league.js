@@ -409,6 +409,28 @@ export function deleteLeague(st, leagueId) {
   return { type: 'league-delete', leagueId };
 }
 
+/**
+ * Entradas que ya no aportan nada y se pueden eliminar del almacenamiento:
+ * todo lo de ligas borradas (y sus marcas de borrado) y los días casuales
+ * cerrados que ya fueron reemplazados por uno más nuevo. Devuelve sus seq.
+ */
+export function prunable(log) {
+  const out = new Set();
+  const deletes = log.filter((e) => e.type === 'league-delete');
+  let kept = log.filter((e) => e.type !== 'league-delete');
+  for (const x of deletes) {
+    out.add(x.seq);
+    const before = replayCore(kept.filter((e) => e.seq < x.seq));
+    for (const [seq, leagueId] of before.entryLeague) if (leagueId === x.leagueId) out.add(seq);
+    kept = kept.filter((e) => !out.has(e.seq));
+  }
+  const st = replayCore(kept);
+  const keepCasual = new Set([st.lastCasual?.id, st.open.casual?.id].filter(Boolean));
+  const oldCasual = new Set(st.dates.filter((d) => d.kind === 'casual' && !keepCasual.has(d.id)).map((d) => d.id));
+  for (const e of kept) if (e.dateId && oldCasual.has(e.dateId)) out.add(e.seq);
+  return out;
+}
+
 export function addPlayer(st, name) {
   const clean = normalize(String(name ?? ''));
   if (!clean) throw new Error('Escribe un nombre.');

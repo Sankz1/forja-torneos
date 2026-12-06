@@ -202,3 +202,27 @@ test('deleting a second league works after an earlier league was deleted', () =>
   assert.equal(st.activeLeague.dates, 2);
   assert.equal(st.activeLeague.n, 1);
 });
+
+test('prunable: hidden league entries, delete markers and replaced casual days', async () => {
+  const { prunable } = await import('../src/league.js');
+  const log = base();
+  apply(log, openDate(replay(log), ids(log), first, 'casual'));
+  sealAll(log, replay(log).open.casual);
+  apply(log, closeDate(replay(log), replay(log).open.casual.id));
+  const oldCasual = replay(log).lastCasual.id;
+  apply(log, openDate(replay(log), ids(log), first, 'liga'));
+  sealAll(log, replay(log).open.liga);
+  apply(log, closeDate(replay(log), replay(log).open.liga.id));
+  apply(log, deleteLeague(replay(log), 'l1'));
+  apply(log, openDate(replay(log), ids(log), first, 'casual'));
+  const seqs = prunable(log);
+  const kept = log.filter((e) => !seqs.has(e.seq));
+  // Quedan: jugadores y el día casual actual.
+  assert.ok(kept.every((e) => e.type === 'player-add' || e.dateId === replay(log).lastCasual.id));
+  assert.ok(!kept.some((e) => e.dateId === oldCasual));
+  const st = replay(kept.map((e, i) => ({ ...e, seq: i + 1 })));
+  assert.equal(st.players.length, 6);
+  assert.equal(st.leagues.length, 0);
+  assert.equal(st.dates.length, 1);
+  assert.ok(st.open.casual);
+});
