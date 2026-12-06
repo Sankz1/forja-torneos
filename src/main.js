@@ -123,6 +123,8 @@ function go(view) {
   if (!VIEWS.some(([v]) => v === view)) view = 'ronda';
   app.view = view;
   app.keepNameFocus = false;
+  app.justAdded = null;
+  app.nameError = '';
   hideToast();
   if (location.hash.slice(1) !== view) history.replaceState(null, '', `${location.search}#${view}`);
   render();
@@ -517,11 +519,12 @@ function viewJugadores(main) {
         <label for="new-player" class="vh">Nombre del jugador</label>
         <input id="new-player" class="field" name="name" placeholder="Nombre del jugador" maxlength="60" enterkeyhint="done" required />
         <button class="btn primary" type="submit">${icon.plus()}Agregar</button>
-      </form>` : ''}
+      </form>
+      <p class="err add-err" role="alert">${esc(app.nameError ?? '')}</p>` : ''}
       ${st.players.length ? `
       <div class="panel"><ul class="roster">
         ${[...st.players].sort((a, b) => a.name.localeCompare(b.name, 'es')).map((p) => {
-          return `<li><span>${esc(p.name)}</span></li>`;
+          return `<li${p.id === app.justAdded && Date.now() - app.justAddedAt < 600 ? ' class="fresh"' : ''}><span>${esc(p.name)}</span></li>`;
         }).join('')}
       </ul></div>
 ` : '<p class="hint">Agrega a cada jugador una vez; cada día eliges quién juega.</p>'}
@@ -1178,7 +1181,11 @@ document.addEventListener('change', (ev) => {
 });
 
 document.addEventListener('input', (ev) => {
-  if (ev.target.id === 'new-player') { app.draftName = ev.target.value; app.keepNameFocus = true; }
+  if (ev.target.id === 'new-player') {
+    app.draftName = ev.target.value;
+    app.keepNameFocus = true;
+    if (app.nameError) { app.nameError = ''; document.querySelector('.add-err').textContent = ''; }
+  }
 });
 document.addEventListener('focusout', (ev) => {
   // Si el usuario sale del campo a propósito, no se le devuelve el foco.
@@ -1197,12 +1204,22 @@ document.addEventListener('submit', async (ev) => {
   if (!form) return;
   ev.preventDefault();
   const input = form.querySelector('input');
-  const entry = attempt(() => addPlayer(st, input.value));
-  if (!entry) return;
+  let entry;
+  try {
+    entry = addPlayer(st, input.value);
+  } catch (err) {
+    app.nameError = err.message;
+    document.querySelector('.add-err').textContent = err.message;
+    return;
+  }
+  app.nameError = '';
   app.draftName = '';
   app.keepNameFocus = true;
+  app.justAdded = entry.playerId;
+  app.justAddedAt = Date.now();
   input.value = '';
-  await commit(entry, `${entry.name} se registra.`);
+  // Sin alerta: el jugador aparece resaltado en la lista.
+  await commit(entry);
 });
 
 sheet().addEventListener('click', (ev) => { if (ev.target === sheet()) closeSheet(); });

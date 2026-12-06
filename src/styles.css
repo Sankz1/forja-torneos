@@ -354,3 +354,7 @@ body.gated #main { padding-bottom: 32px; }
 .creds .btn { margin-top: 6px; }
 .btn.login { min-height: 40px; padding: 0 16px; font-size: 16px; }
 .top .bar .login { margin-left: 12px; }
+.roster li.fresh { animation: fresh 1.2s cubic-bezier(0.16, 1, 0.3, 1); }
+@keyframes fresh { from { background: rgba(43, 214, 123, 0.22); } to { background: transparent; } }
+.add-err:empty { display: none; }
+.add-err { padding: 0 16px; margin-top: -6px; }
