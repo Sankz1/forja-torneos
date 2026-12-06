@@ -122,6 +122,7 @@ function hideToast() {
 function go(view) {
   if (!VIEWS.some(([v]) => v === view)) view = 'ronda';
   app.view = view;
+  app.keepNameFocus = false;
   hideToast();
   if (location.hash.slice(1) !== view) history.replaceState(null, '', `${location.search}#${view}`);
   render();
@@ -196,6 +197,14 @@ function render() {
   else if (app.view === 'tabla') viewTabla(main);
   else if (app.view === 'jugadores') viewJugadores(main);
   else viewHistorial(main);
+
+  // Al agregar jugadores, el cursor se queda en el nombre (también cuando la
+  // nube vuelve a dibujar la vista) para seguir con Enter.
+  const nameInput = $('#new-player');
+  if (nameInput) {
+    nameInput.value = app.draftName ?? '';
+    if (app.keepNameFocus) nameInput.focus({ preventScroll: true });
+  }
 
   if (!reduceMotion.matches && before.size) {
     document.querySelectorAll('[data-row]').forEach((el) => {
@@ -1168,6 +1177,14 @@ document.addEventListener('change', (ev) => {
   if (handlePick(ev)) syncPlan(document);
 });
 
+document.addEventListener('input', (ev) => {
+  if (ev.target.id === 'new-player') { app.draftName = ev.target.value; app.keepNameFocus = true; }
+});
+document.addEventListener('focusout', (ev) => {
+  // Si el usuario sale del campo a propósito, no se le devuelve el foco.
+  if (ev.target.id === 'new-player' && ev.relatedTarget && !ev.relatedTarget.closest('[data-form="add-player"]')) app.keepNameFocus = false;
+});
+
 document.addEventListener('submit', async (ev) => {
   if (ev.target.closest('#sheet')) return;
   const space = ev.target.closest('[data-form="create-space"]');
@@ -1182,8 +1199,10 @@ document.addEventListener('submit', async (ev) => {
   const input = form.querySelector('input');
   const entry = attempt(() => addPlayer(st, input.value));
   if (!entry) return;
+  app.draftName = '';
+  app.keepNameFocus = true;
+  input.value = '';
   await commit(entry, `${entry.name} se registra.`);
-  $('#new-player')?.focus();
 });
 
 sheet().addEventListener('click', (ev) => { if (ev.target === sheet()) closeSheet(); });
