@@ -1,7 +1,7 @@
 import {
   replay, standings, movement, tableSizes, POINTS,
   createLeague, extendLeague, cancelLeague, deleteLeague, setIdFactory, finishOrder, prunable,
-  addPlayer, openDate, recordResult, nextRound, closeDate, adjust,
+  addPlayer, renamePlayer, removePlayer, hasPlayed, openDate, recordResult, nextRound, closeDate, adjust,
 } from './league.js';
 import { firebaseConfig, SPACE_ID } from './firebase-config.js';
 import { createStore, createMemoryStore } from './store.js';
@@ -53,6 +53,9 @@ function refresh() {
 /** En la nube, solo los organizadores con sesión registran. */
 const canEdit = () => !app.cloud || (app.account?.status === 'ready' && app.account.role !== 'viewer');
 
+/** Jugadores vigentes (sin los eliminados). */
+const roster = () => st.players.filter((p) => !p.removed);
+
 const fem = (d) => (d.kind === 'casual' ? 'o' : 'a');
 const lower = (s) => s.charAt(0).toLowerCase() + s.slice(1);
 
@@ -92,7 +95,7 @@ async function commit(entries, okMsg) {
   render();
   if (okMsg) toast(okMsg);
   const types = [].concat(entries).map((e) => e.type);
-  if (types.includes('league-delete') || types.includes('date-open')) tidy();
+  if (types.includes('league-delete') || types.includes('date-open') || types.includes('player-remove')) tidy();
 }
 
 /** Elimina del almacenamiento lo que ya no aporta (ligas borradas, casual reemplazado). */
@@ -391,23 +394,23 @@ function newLeagueScreen(main, last) {
 function leagueHome(main) {
   const l = st.activeLeague;
   if (!l) return newLeagueScreen(main, st.leagues.at(-1));
-  if (!st.players.length) return noPlayers(main, `${leagueName(l)} · ${plural(l.dates ?? 0, 'fecha', 'fechas')}`, '');
+  if (!roster().length) return noPlayers(main, `${leagueName(l)} · ${plural(l.dates ?? 0, 'fecha', 'fechas')}`, '');
   const next = l.dateIds.length + 1;
   const byTable = next > 1;
   header(`Fecha ${next}${l.dates ? ` de ${l.dates}` : ''}`, byTable ? 'Ronda 1 por la tabla de la liga' : 'Ronda 1 al azar');
   main.innerHTML = `
     <h2 class="sec-title">¿Quién juega?</h2>
-    ${pickList({ all: [...st.players].sort((a, b) => a.name.localeCompare(b.name, 'es')).map((p) => p.id), default: [] }, `open-liga-${l.id}-${next}`)}
+    ${pickList({ all: roster().sort((a, b) => a.name.localeCompare(b.name, 'es')).map((p) => p.id), default: [] }, `open-liga-${l.id}-${next}`)}
     ${planBox()}`;
   dock(`<button class="btn primary" data-act="open-date" ${tablePlan(app.picked.size).ok ? '' : 'disabled'}>Empezar fecha ${next}</button>`);
 }
 
 function casualHome(main) {
-  if (!st.players.length) return noPlayers(main, 'Día casual', '');
+  if (!roster().length) return noPlayers(main, 'Día casual', '');
   header('Día casual', st.lastCasual ? 'Al empezar, la tabla del día anterior se reemplaza' : 'Tabla propia del día; no suma a la liga');
   main.innerHTML = `
     <h2 class="sec-title">¿Quién juega?</h2>
-    ${pickList({ all: [...st.players].sort((a, b) => a.name.localeCompare(b.name, 'es')).map((p) => p.id), default: [] }, 'open-casual')}
+    ${pickList({ all: roster().sort((a, b) => a.name.localeCompare(b.name, 'es')).map((p) => p.id), default: [] }, 'open-casual')}
     ${planBox()}`;
   dock(`<button class="btn primary" data-act="open-date" ${tablePlan(app.picked.size).ok ? '' : 'disabled'}>Empezar día casual</button>`);
 }
@@ -556,7 +559,7 @@ function viewTabla(main) {
 
 // ——— Vista: Jugadores ———
 function viewJugadores(main) {
-  header('Jugadores', plural(st.players.length, 'registrado', 'registrados'));
+  header('Jugadores', plural(roster().length, 'registrado', 'registrados'));
   main.innerHTML = `
     <div class="narrow">
       ${canEdit() ? `<form class="add" data-form="add-player" autocomplete="off">
@@ -565,10 +568,10 @@ function viewJugadores(main) {
         <button class="btn primary" type="submit">${icon.plus()}Agregar</button>
       </form>
       <p class="err add-err" role="alert">${esc(app.nameError ?? '')}</p>` : ''}
-      ${st.players.length ? `
+      ${roster().length ? `
       <div class="panel"><ul class="roster">
-        ${[...st.players].sort((a, b) => a.name.localeCompare(b.name, 'es')).map((p) => {
-          return `<li${p.id === app.justAdded && Date.now() - app.justAddedAt < 600 ? ' class="fresh"' : ''}><span>${esc(p.name)}</span></li>`;
+        ${roster().sort((a, b) => a.name.localeCompare(b.name, 'es')).map((p) => {
+          return `<li${p.id === app.justAdded && Date.now() - app.justAddedAt < 600 ? ' class="fresh"' : ''}><span>${esc(p.name)}</span>${canEdit() ? `<button type="button" class="btn quiet edit-player" data-act="edit-player" data-player="${p.id}" aria-label="Editar a ${esc(p.name)}">${icon.edit()}</button>` : ''}</li>`;
         }).join('')}
       </ul></div>
 ` : '<p class="hint">Agrega a cada jugador una vez; cada día eliges quién juega.</p>'}
@@ -635,7 +638,7 @@ function viewHistorial(main) {
 
   main.innerHTML = `
     <div class="narrow">
-      ${app.ctx === 'liga' && st.activeLeague && st.players.length && canEdit() ? `<div class="tools" style="padding-top:16px"><button class="btn quiet" data-act="adjust">${icon.scale()}Ajustar puntos</button></div>` : ''}
+      ${app.ctx === 'liga' && st.activeLeague && roster().length && canEdit() ? `<div class="tools" style="padding-top:16px"><button class="btn quiet" data-act="adjust">${icon.scale()}Ajustar puntos</button></div>` : ''}
       ${entries.length ? `
         <ul class="log">
           ${[...groups].reverse().filter((g) => g.items.length).map((g) => `
@@ -855,7 +858,7 @@ function roundSheet(d) {
   const prev = round.tables.flatMap((t) => t.seats);
   const list = tableFor(d.kind === 'liga' ? d.leagueId : d.id);
   const inList = new Set(list.map((r) => r.id));
-  const all = [...list.map((r) => r.id), ...st.players.filter((p) => !inList.has(p.id)).map((p) => p.id)];
+  const all = [...list.map((r) => r.id), ...roster().filter((p) => !inList.has(p.id)).map((p) => p.id)].filter((id) => !st.playerById.get(id).removed);
   const seed = Math.random(); // la vista previa y lo que se guarda usan el mismo sorteo de desempates
   const plan = () => attempt.quiet(() => nextRound(st, d.id, [...app.picked], seeded(seed)));
   app.pickedFor = null;
@@ -1051,8 +1054,60 @@ function cancelLeagueSheet() {
   draw();
 }
 
+function playerSheet(p) {
+  const played = hasPlayed(st, p.id);
+  let confirming = false;
+  const draw = () => {
+    openSheet(`
+      ${sheetHead('Editar jugador')}
+      <form class="body" data-form="rename" novalidate autocomplete="off">
+        <label class="label" for="rename-name">Nombre</label>
+        <input id="rename-name" class="field" style="width:100%" maxlength="60" value="${esc(p.name)}" enterkeyhint="done" />
+        <p class="err" id="rename-err" role="alert"></p>
+        ${confirming ? `
+          <div class="seal warn">${icon.trash()}<p><strong>¿Eliminar a ${esc(p.name)}?</strong> ${played
+            ? 'Sale de la lista y no se puede volver a sentar. Sus resultados se conservan en las tablas y el historial.'
+            : 'Nunca jugó: se borra por completo.'}</p></div>` : ''}
+      </form>
+      <div class="ft">
+        ${confirming
+          ? '<button class="btn secondary" data-step="back">Volver</button><button class="btn danger" data-step="remove">Sí, eliminar</button>'
+          : `<button class="btn secondary" data-step="ask-remove">${icon.trash()}Eliminar</button><button class="btn primary" data-step="rename">Guardar</button>`}
+      </div>`, (el) => {
+      const save = async () => {
+        try {
+          const entry = renamePlayer(st, p.id, el.querySelector('#rename-name').value);
+          closeSheet();
+          await commit(entry, `Ahora se llama ${entry.name}.`);
+        } catch (err) {
+          el.querySelector('#rename-err').textContent = err.message;
+        }
+      };
+      el.onsubmit = (ev) => { ev.preventDefault(); save(); };
+      el.onclick = async (ev) => {
+        if (ev.target.closest('[data-act="close-sheet"]')) return closeSheet();
+        const step = ev.target.closest('[data-step]')?.dataset.step;
+        if (step === 'rename') save();
+        else if (step === 'ask-remove') { confirming = true; draw(); }
+        else if (step === 'back') { confirming = false; draw(); }
+        else if (step === 'remove') {
+          try {
+            const entry = removePlayer(st, p.id);
+            closeSheet();
+            await commit(entry, `${p.name} eliminado.`);
+          } catch (err) {
+            el.querySelector('#rename-err').textContent = err.message;
+          }
+        }
+      };
+      if (!confirming) el.querySelector('#rename-name').select();
+    });
+  };
+  draw();
+}
+
 function adjustSheet() {
-  let playerId = rows[0]?.id;
+  let playerId = rows.find((r) => !st.playerById.get(r.id).removed)?.id ?? roster()[0]?.id;
   let delta = 0;
   let reason = '';
   openSheet(`
@@ -1061,7 +1116,7 @@ function adjustSheet() {
       <p>El ajuste se suma a ${leagueName(st.activeLeague)} como un registro nuevo. Los resultados sellados no cambian.</p>
       <label class="label" for="adj-player">Jugador</label>
       <select id="adj-player" class="field" name="player" style="width:100%">
-        ${[...st.players].sort((a, b) => a.name.localeCompare(b.name, 'es')).map((p) => `<option value="${p.id}" ${p.id === playerId ? 'selected' : ''}>${esc(p.name)}</option>`).join('')}
+        ${roster().sort((a, b) => a.name.localeCompare(b.name, 'es')).map((p) => `<option value="${p.id}" ${p.id === playerId ? 'selected' : ''}>${esc(p.name)}</option>`).join('')}
       </select>
       <label class="label" for="adj-delta">Puntos</label>
       <div class="stepper">
@@ -1165,7 +1220,7 @@ function handlePick(ev) {
 
 function handlePickTools(ev) {
   const act = ev.target.closest('[data-act]')?.dataset.act;
-  if (act === 'pick-all') { st.players.forEach((p) => app.picked.add(p.id)); return true; }
+  if (act === 'pick-all') { roster().forEach((p) => app.picked.add(p.id)); return true; }
   if (act === 'pick-none') { app.picked.clear(); return true; }
   return false;
 }
@@ -1259,6 +1314,7 @@ document.addEventListener('click', async (ev) => {
     try { await app.store.restore(app.localStore.log); toast('Datos de este equipo subidos.'); } catch (err) { toast(err.message, true); }
   }
   else if (act === 'cancel-league') cancelLeagueSheet();
+  else if (act === 'edit-player') { const p = st.playerById.get(actEl.dataset.player); if (p) playerSheet(p); }
   else if (act === 'delete-league') { const l = st.leagueById.get(actEl.dataset.league); if (l) deleteLeagueSheet(l); }
   else if (act === 'extend-league') extendSheet();
   else if (act === 'export') exportImage().catch(() => toast('No se pudo crear la imagen.', true));

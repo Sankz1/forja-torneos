@@ -20,5 +20,7 @@ export const icon = {
   undo: () => wrap('<path d="M9 14 4 9l5-5"/><path d="M4 9h10a6 6 0 0 1 0 12h-3"/>'),
   close: () => wrap('<path d="M6 6l12 12M18 6 6 18"/>'),
   exit: () => wrap('<path d="M10 4H6a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h4"/><path d="m15 8 4 4-4 4"/><path d="M19 12H9"/>'),
+  edit: () => wrap('<path d="M4 20h4L19 9a2.8 2.8 0 0 0-4-4L4 16z"/><path d="m13.5 6.5 4 4"/>'),
+  trash: () => wrap('<path d="M4 7h16"/><path d="M10 11v6M14 11v6"/><path d="M6 7l1 13h10l1-13"/><path d="M9 7V4h6v3"/>'),
   check: () => wrap('<path d="m5 12.5 4.5 4.5L19 7"/>'),
 };

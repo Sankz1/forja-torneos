@@ -169,6 +169,22 @@ function replayCore(log) {
         nameKeys.add(k);
         return true;
       }
+      case 'player-rename': {
+        const p = byId.get(e.playerId);
+        const k = key(e.name);
+        if (!p || p.removed || (nameKeys.has(k) && key(p.name) !== k)) return false;
+        nameKeys.delete(key(p.name));
+        nameKeys.add(k);
+        p.name = e.name;
+        return true;
+      }
+      case 'player-remove': {
+        const p = byId.get(e.playerId);
+        if (!p || p.removed) return false;
+        p.removed = true;
+        nameKeys.delete(key(p.name));
+        return true;
+      }
       case 'date-open': {
         const kind = e.kind === 'casual' ? 'casual' : 'liga';
         if (st.open[kind] || dateById.has(e.dateId)) return false;
@@ -425,6 +441,14 @@ export function prunable(log) {
     kept = kept.filter((e) => !out.has(e.seq));
   }
   const st = replayCore(kept);
+  // Jugadores eliminados que nunca jugaron (contando solo lo que se conserva): se borran del todo.
+  const keptCasual = new Set([st.lastCasual?.id, st.open.casual?.id].filter(Boolean));
+  for (const p of st.players) {
+    if (!p.removed) continue;
+    const played = st.dates.some((d) => (d.kind === 'liga' || keptCasual.has(d.id)) && (d.attendees.includes(p.id) || d.rounds.some((r) => r.tables.some((t) => t.seats.includes(p.id)))))
+      || st.adjustments.some((a) => a.playerId === p.id);
+    if (!played) for (const e of kept) if (e.playerId === p.id && e.type.startsWith('player-')) out.add(e.seq);
+  }
   const keepCasual = new Set([st.lastCasual?.id, st.open.casual?.id].filter(Boolean));
   const oldCasual = new Set(st.dates.filter((d) => d.kind === 'casual' && !keepCasual.has(d.id)).map((d) => d.id));
   for (const e of kept) if (e.dateId && oldCasual.has(e.dateId)) out.add(e.seq);
@@ -434,8 +458,34 @@ export function prunable(log) {
 export function addPlayer(st, name) {
   const clean = normalize(String(name ?? ''));
   if (!clean) throw new Error('Escribe un nombre.');
-  if (st.players.some((p) => key(p.name) === key(clean))) throw new Error(`Ya existe un jugador llamado ${clean}.`);
+  if (st.players.some((p) => !p.removed && key(p.name) === key(clean))) throw new Error(`Ya existe un jugador llamado ${clean}.`);
   return { type: 'player-add', playerId: nextId('p', st.players.length + 1), name: clean };
+}
+
+export function renamePlayer(st, playerId, name) {
+  const p = st.playerById.get(playerId);
+  if (!p || p.removed) throw new Error('Jugador desconocido.');
+  const clean = normalize(String(name ?? ''));
+  if (!clean) throw new Error('Escribe un nombre.');
+  if (clean === p.name) throw new Error('El nombre es el mismo.');
+  if (st.players.some((x) => x.id !== playerId && !x.removed && key(x.name) === key(clean))) throw new Error(`Ya existe un jugador llamado ${clean}.`);
+  return { type: 'player-rename', playerId, name: clean };
+}
+
+/** ¿Jugó alguna mesa o está anotado en algún día? (decide si se borra del todo). */
+export function hasPlayed(st, playerId) {
+  return st.dates.some((d) => d.attendees.includes(playerId) || d.rounds.some((r) => r.tables.some((t) => t.seats.includes(playerId))))
+    || st.adjustments.some((a) => a.playerId === playerId);
+}
+
+export function removePlayer(st, playerId) {
+  const p = st.playerById.get(playerId);
+  if (!p || p.removed) throw new Error('Jugador desconocido.');
+  for (const d of [st.open.liga, st.open.casual]) {
+    const r = d?.rounds.at(-1);
+    if (r?.tables.some((t) => !t.result && t.seats.includes(playerId))) throw new Error(`${p.name} está sentado en una mesa en juego.`);
+  }
+  return { type: 'player-remove', playerId };
 }
 
 export function openDate(st, attendeeIds, rng = Math.random, kind = 'liga') {
@@ -443,7 +493,10 @@ export function openDate(st, attendeeIds, rng = Math.random, kind = 'liga') {
   if (kind === 'liga' && st.open.liga) throw new Error('Ya hay una fecha de liga abierta. Ciérrala antes de abrir otra.');
   if (kind === 'casual' && st.open.casual) throw new Error('Ya hay un día casual abierto. Ciérralo antes de abrir otro.');
   const ids = [...new Set(attendeeIds)];
-  for (const id of ids) if (!st.playerById.has(id)) throw new Error('Jugador desconocido.');
+  for (const id of ids) {
+    if (!st.playerById.has(id)) throw new Error('Jugador desconocido.');
+    if (st.playerById.get(id).removed) throw new Error(`${st.playerById.get(id).name} fue eliminado.`);
+  }
   let league = null;
   if (kind === 'liga') {
     league = st.activeLeague;
