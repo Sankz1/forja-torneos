@@ -58,7 +58,7 @@ test('casual points stay in the day table and never reach the league table', () 
   assert.ok(standings(st).every((r) => r.points === 0));
   const day = standings(st, casual.id);
   assert.equal(day.reduce((s, r) => s + r.points, 0), 2 * (4 + 3 + 2));
-  assert.equal(casual.casualN, 1);
+  assert.equal(casual.casualN, undefined);
 });
 
 test('round 1 of the first league date is random; later league dates seat round 1 by the league table', () => {

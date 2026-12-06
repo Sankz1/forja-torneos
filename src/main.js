@@ -1,8 +1,9 @@
 import {
   replay, standings, movement, tableSizes, POINTS,
-  createLeague, extendLeague, cancelLeague, purgeLeague,
+  createLeague, extendLeague, cancelLeague, deleteLeague, setIdFactory,
   addPlayer, openDate, recordResult, nextRound, closeDate, adjust,
 } from './league.js';
+import { firebaseConfig, SPACE_ID } from './firebase-config.js';
 import { createStore, createMemoryStore } from './store.js';
 import { renderStandingsImage, shareCanvas } from './export.js';
 import { icon } from './icons.js';
@@ -35,6 +36,8 @@ const app = {
   tablaLeague: null,        // liga visible en Tabla (null = la actual)
   tablaCasual: null,        // día casual visible en Tabla (null = el último)
   setupDates: 8,
+  cloud: null,              // controlador de Firebase (si hay configuración)
+  account: null,            // estado de la sesión en la nube
 };
 
 let st;
@@ -59,7 +62,7 @@ function movesFor(scope) {
 }
 
 function dateTitle(d) {
-  if (d.kind === 'casual') return `Día casual ${d.casualN}`;
+  if (d.kind === 'casual') return 'Día casual';
   const l = st.leagueById.get(d.leagueId);
   return `Fecha ${d.leagueN}${l?.dates ? ` de ${l.dates}` : ''}`;
 }
@@ -146,16 +149,24 @@ function ctxSwitch() {
     </div>`;
 }
 
-function header(title, sub) {
+function accountBtn() {
+  const a = app.account;
+  if (!a?.email) return '';
+  return `<button type="button" class="acct" data-act="account" aria-label="Cuenta: ${esc(a.email)}">${esc(a.email.charAt(0).toUpperCase())}</button>`;
+}
+
+function header(title, sub, { bare = false } = {}) {
   const tabs = $('#tabs');
   $('#dock').after(tabs); // sacar la navegación antes de reescribir la cabecera
   const titles = `<h1>${esc(title)}</h1>${sub ? `<p class="sub">${esc(sub)}</p>` : ''}`;
+  const sw = bare ? '' : ctxSwitch();
   if (desktop.matches) {
-    $('#top').innerHTML = `<div class="bar"><span class="brand">${brandMark()}Liga Commander</span>${ctxSwitch()}</div><div class="titles">${titles}</div>`;
-    $('#top .bar').append(tabs);
+    $('#top').innerHTML = `<div class="bar"><span class="brand">${brandMark()}Liga Commander</span>${sw}${accountBtn()}</div><div class="titles">${titles}</div>`;
+    if (!bare) $('#top .bar').insertBefore(tabs, $('#top .bar .acct'));
   } else {
-    $('#top').innerHTML = `${ctxSwitch()}${titles}`;
+    $('#top').innerHTML = `${sw || accountBtn() ? `<div class="topline">${sw}${accountBtn()}</div>` : ''}${titles}`;
   }
+  document.body.classList.toggle('gated', bare);
   document.title = `${title} · Liga Commander`;
 }
 
@@ -176,6 +187,7 @@ function render() {
 
   renderTabs();
   const main = $('#main');
+  if (app.gate) return viewGate(main);
   if (app.view === 'ronda') viewRonda(main);
   else if (app.view === 'tabla') viewTabla(main);
   else if (app.view === 'jugadores') viewJugadores(main);
@@ -221,7 +233,7 @@ function standingsTable(list, { compact = false, moves: mv = moves } = {}) {
       <tbody>
       ${list.map((r) => `
         <tr data-row="${r.id}" class="${r.rank === 1 && r.points > 0 ? 'lead' : ''}">
-          <td class="pos"><span>${r.rank}</span></td>
+          <td class="pos"><span>${r.played || r.points ? r.rank : "–"}</span></td>
           <td class="mvc">${moveIcon(r.id, mv)}</td>
           <td class="name">${esc(r.name)}</td>
           <td>${r.played}</td>
@@ -309,59 +321,52 @@ function noPlayers(main, title, sub) {
   dock('');
 }
 
+function restoreRow() {
+  if (st.entries.length || app.demo) return '';
+  const local = app.localCount ? `<button class="btn secondary" data-act="upload-local">${icon.share()}Subir ${plural(app.localCount, 'registro', 'registros')} de este equipo</button>` : '';
+  return `<div class="row" style="margin-top:18px">${local}<label class="btn secondary">Restaurar copia<input type="file" accept="application/json,.json" data-act="restore" class="vh" /></label></div>`;
+}
+
 function newLeagueScreen(main, last) {
   const champ = last?.status === 'finished' ? standings(st, last.id).filter((r) => r.rank === 1 && r.played > 0) : [];
-  header(last ? 'Nueva liga' : 'Crea la liga', 'Define cuántas fechas tendrá la liga.');
+  header(last ? 'Nueva liga' : 'Crea la liga', '');
   main.innerHTML = `
     ${last ? `
     <section class="ended ${last.status}">
       <p class="t">${leagueName(last)} ${leagueStatusText(last)}</p>
-      <p>${last.status === 'cancelled'
-        ? `Motivo: ${esc(last.cancelReason)}. Sin campeón; su tabla e historial siguen visibles.`
-        : `${champ.length > 1 ? 'Campeones' : 'Campeón'}: <strong>${champ.map((r) => esc(r.name)).join(' · ') || '—'}</strong>`}</p>
+      ${last.status === 'finished' && champ.length ? `<p>${champ.length > 1 ? 'Campeones' : 'Campeón'}: <strong>${champ.map((r) => esc(r.name)).join(' · ')}</strong></p>` : ''}
     </section>` : ''}
     <section class="empty">
       <h2>¿Cuántas fechas se juegan?</h2>
-      <p>Cada fecha de liga suma a la tabla de la liga. Los días casuales se juegan aparte y no gastan fechas. Después puedes ampliar la liga, pero no recortarla.</p>
-      <label class="label" for="league-dates">Fechas de liga</label>
+      <p>Se puede ampliar después, no recortar.</p>
       <div style="max-width:280px">${stepper('league-dates', app.setupDates, 'fecha')}</div>
-      <p class="hint" style="padding-left:0">Entre 1 y 99. ${last ? 'Todos empiezan en 0 puntos.' : ''}</p>
-      ${!last && !st.entries.length && !app.demo ? '<div class="row" style="margin-top:18px"><label class="btn secondary">Restaurar copia<input type="file" accept="application/json,.json" data-act="restore" class="vh" /></label></div>' : ''}
+      ${restoreRow()}
     </section>`;
-  dock(`<button class="btn primary" data-act="create-league">Crear ${last ? 'nueva ' : ''}liga</button>`);
+  dock(`<button class="btn primary" data-act="create-league">Crear liga</button>`);
 }
 
 function leagueHome(main) {
   const l = st.activeLeague;
   if (!l) return newLeagueScreen(main, st.leagues.at(-1));
-  if (!st.players.length) return noPlayers(main, `${leagueName(l)} · ${plural(l.dates ?? 0, 'fecha', 'fechas')}`, 'Mesas de 3 o 4 · 1.º 4 pts, 2.º 3, 3.º 2, 4.º 1');
+  if (!st.players.length) return noPlayers(main, `${leagueName(l)} · ${plural(l.dates ?? 0, 'fecha', 'fechas')}`, '');
   const next = l.dateIds.length + 1;
   const byTable = next > 1;
-  header(`Fecha ${next}${l.dates ? ` de ${l.dates}` : ''}`,
-    byTable ? 'La ronda 1 se arma por la tabla de la liga.' : 'Primera fecha: la ronda 1 se sortea al azar.');
+  header(`Fecha ${next}${l.dates ? ` de ${l.dates}` : ''}`, byTable ? 'Ronda 1 por la tabla de la liga' : 'Ronda 1 al azar');
   main.innerHTML = `
-    <h2 class="sec-title">¿Quién juega? <span class="aside">${plural(st.players.length, 'registrado', 'registrados')}</span></h2>
-    ${pickList({ all: rows.map((r) => r.id), default: [] }, `open-liga-${l.id}-${next}`)}
-    ${planBox()}
-    ${byTable ? '<p class="hint">Si hay empate en un corte, desempatan las mesas ganadas y luego un sorteo; quien pierde encabeza la mesa siguiente. Los jugadores nuevos van a las últimas mesas.</p>' : ''}
-    <section class="danger-zone">
-      <h2>${leagueName(l)} · ${leagueDatesText(l)}</h2>
-      <p>Si la liga no puede seguir, puedes cancelarla: archivarla sin campeón o borrarla de este dispositivo.</p>
-      <button class="btn secondary" data-act="cancel-league">Cancelar liga</button>
-    </section>`;
-  dock(`<button class="btn primary" data-act="open-date" ${tablePlan(app.picked.size).ok ? '' : 'disabled'}>${byTable ? 'Armar ronda 1 por la tabla' : 'Sortear ronda 1'}</button>`);
+    <h2 class="sec-title">¿Quién juega?</h2>
+    ${pickList({ all: [...st.players].sort((a, b) => a.name.localeCompare(b.name, 'es')).map((p) => p.id), default: [] }, `open-liga-${l.id}-${next}`)}
+    ${planBox()}`;
+  dock(`<button class="btn primary" data-act="open-date" ${tablePlan(app.picked.size).ok ? '' : 'disabled'}>Empezar fecha ${next}</button>`);
 }
 
 function casualHome(main) {
-  if (!st.players.length) return noPlayers(main, 'Día casual', 'Tabla propia del día; no suma a la liga.');
-  const n = st.dates.filter((x) => x.kind === 'casual').length + 1;
-  header(`Día casual ${n}`, 'Los puntos cuentan solo para la tabla del día. Ronda 1 al azar.');
+  if (!st.players.length) return noPlayers(main, 'Día casual', '');
+  header('Día casual', st.lastCasual ? 'Al empezar, la tabla del día anterior se reemplaza' : 'Tabla propia del día; no suma a la liga');
   main.innerHTML = `
-    <h2 class="sec-title">¿Quién juega? <span class="aside">${plural(st.players.length, 'registrado', 'registrados')}</span></h2>
-    ${pickList({ all: st.players.map((p) => p.id), default: [] }, `open-casual-${n}`)}
-    ${planBox()}
-    ${st.open.liga ? `<p class="hint">La ${lower(dateTitle(st.open.liga))} de la liga sigue en pausa; vuelve a ella con el menú Liga.</p>` : ''}`;
-  dock(`<button class="btn primary" data-act="open-date" ${tablePlan(app.picked.size).ok ? '' : 'disabled'}>Sortear ronda 1</button>`);
+    <h2 class="sec-title">¿Quién juega?</h2>
+    ${pickList({ all: [...st.players].sort((a, b) => a.name.localeCompare(b.name, 'es')).map((p) => p.id), default: [] }, 'open-casual')}
+    ${planBox()}`;
+  dock(`<button class="btn primary" data-act="open-date" ${tablePlan(app.picked.size).ok ? '' : 'disabled'}>Empezar día casual</button>`);
 }
 
 function roundView(main, d) {
@@ -370,9 +375,7 @@ function roundView(main, d) {
   const round = d.rounds[d.rounds.length - 1];
   const done = round.tables.filter((t) => t.result).length;
   const pending = round.tables.filter((t) => !t.result);
-  const playing = new Set(round.tables.flatMap((t) => t.seats));
-  header(`${dateTitle(d)} · Ronda ${round.n}`,
-    `${plural(playing.size, 'jugador', 'jugadores')} · ${plural(round.tables.length, 'mesa', 'mesas')} · ${plural(done, 'registrada', 'registradas')}`);
+  header(dateTitle(d), `Ronda ${round.n} · ${done} de ${round.tables.length} mesas registradas`);
 
   const nextPending = pending[0];
   const fixtures = round.tables.map((t) => {
@@ -394,20 +397,16 @@ function roundView(main, d) {
   }).join('');
 
   const roundDone = pending.length === 0;
-  const tableName = d.kind === 'liga' ? 'liga acumulada' : 'tabla del día';
-  const other = d.kind === 'liga' ? 'casual' : 'liga';
   main.innerHTML = `
     <div class="split">
       <section>
-        <h2 class="sec-title">Mesas <span class="aside">${roundDone ? 'Ronda completa' : `${pending.length} en juego`}</span></h2>
+        <h2 class="sec-title">Mesas</h2>
         <div class="fixtures">${fixtures}</div>
-        ${roundDone ? `<p class="hint">Todas las mesas están registradas. Arma la siguiente ronda por la ${d.kind === 'liga' ? 'tabla de la liga' : 'tabla del día'}, o cierra ${d.kind === 'liga' ? 'la fecha' : 'el día'}.</p>` : ''}
-        <div class="tools leave"><button class="btn quiet" data-act="leave">${icon.exit()}Salir ${d.kind === 'liga' ? 'de la fecha' : 'del día'}</button></div>
-        ${st.open[other] ? `<p class="hint">${other === 'liga' ? 'Hay una fecha de liga en pausa' : 'Hay un día casual en pausa'}: cámbiate con el menú ${other === 'liga' ? 'Liga' : 'Casual'}.</p>` : ''}
+        <div class="tools leave"><button class="btn quiet" data-act="leave">${icon.exit()}Pausar o cerrar</button></div>
       </section>
       <section>
-        <h2 class="sec-title">Tabla <span class="aside">${roundDone ? `orden de la próxima ronda · ${tableName}` : tableName}</span></h2>
-        ${standingsTable(list.filter((r) => d.attendees.includes(r.id) || playing.has(r.id)), { compact: true, moves: movesFor(scope) })}
+        <h2 class="sec-title">Tabla</h2>
+        ${standingsTable(list, { compact: true, moves: movesFor(scope) })}
       </section>
     </div>`;
 
@@ -438,73 +437,59 @@ function tablaTarget() {
     const lastDate = l.dateIds.length ? st.dateById.get(l.dateIds.at(-1)) : null;
     return { kind: 'liga', scope: l.id, league: l, lastDate };
   }
-  const casuals = st.dates.filter((x) => x.kind === 'casual');
-  const d = st.dateById.get(app.tablaCasual) ?? casuals.at(-1) ?? null;
+  const d = st.lastCasual;
   return d ? { kind: 'casual', scope: d.id, date: d, lastDate: d } : null;
 }
 
 function viewTabla(main) {
   const target = tablaTarget();
-  if (!target || !st.players.length) {
-    header(app.ctx === 'liga' ? 'Tabla de la liga' : 'Tabla del día casual', 'Aún no hay resultados');
-    main.innerHTML = `<section class="empty"><h2>La tabla está vacía</h2><p>${app.ctx === 'liga' ? 'Cuando haya una liga con resultados, aquí aparece su clasificación.' : 'Cuando juegues un día casual, aquí aparece su tabla.'}</p></section>`;
+  const list = target ? tableFor(target.scope) : [];
+  if (!target || (!list.length && target.kind === 'casual')) {
+    header(app.ctx === 'liga' ? 'Tabla de la liga' : 'Tabla del día casual', '');
+    main.innerHTML = `<section class="empty"><h2>Sin tabla todavía</h2><p>${app.ctx === 'liga' ? 'Crea la liga y juega la primera fecha.' : 'Empieza un día casual desde Ronda.'}</p></section>`;
     dock('');
     return;
   }
-  const list = tableFor(target.scope);
   let picker = '';
   let banner = '';
+  let panel = '';
   if (target.kind === 'liga') {
     const l = target.league;
-    header(`Tabla · ${leagueName(l)}`, `${l.status === 'active' ? (scopeLabel(target.lastDate) ?? 'Sin fechas todavía') : `Liga ${leagueStatusText(l)}`} · ${leagueDatesText(l)}`);
+    header(`Tabla · ${leagueName(l)}`, l.status === 'active' ? leagueDatesText(l) : `Liga ${leagueStatusText(l)} · ${leagueDatesText(l)}`);
     if (st.leagues.length > 1) {
-      picker = `<label class="label" for="pick-league" style="margin:16px 16px 8px">Liga</label>
-        <div style="padding:0 16px"><select id="pick-league" class="field" data-act="pick-league" style="width:100%">
-          ${[...st.leagues].reverse().map((x) => `<option value="${x.id}" ${x.id === l.id ? 'selected' : ''}>${leagueName(x)} · ${leagueStatusText(x)} · ${leagueDatesText(x)}</option>`).join('')}
+      picker = `<div style="padding:16px 16px 0"><label class="vh" for="pick-league">Liga</label><select id="pick-league" class="field" data-act="pick-league" style="width:100%">
+          ${[...st.leagues].reverse().map((x) => `<option value="${x.id}" ${x.id === l.id ? 'selected' : ''}>${leagueName(x)} · ${leagueStatusText(x)}</option>`).join('')}
         </select></div>`;
     }
     const leaders = list.filter((r) => r.rank === 1 && r.played > 0);
     if (l.status === 'finished' && leaders.length) {
       banner = `<div class="champ">${icon.trophy()}<p class="n">${leaders.length > 1 ? 'Campeones' : 'Campeón'}: ${leaders.map((r) => esc(r.name)).join(' · ')}</p></div>`;
     } else if (l.status === 'cancelled') {
-      banner = `<section class="ended cancelled"><p class="t">Liga cancelada · sin campeón</p><p>Motivo: ${esc(l.cancelReason)}</p></section>`;
+      banner = `<section class="ended cancelled"><p class="t">Liga cancelada</p><p>${esc(l.cancelReason)}</p></section>`;
+    }
+    if (l.status === 'active') {
+      panel = `
+      <div class="row league-tools">
+        <button class="btn secondary" data-act="extend-league">${icon.plus()}Ampliar fechas</button>
+        <button class="btn secondary" data-act="cancel-league">Cancelar liga</button>
+      </div>`;
     }
   } else {
-    const d = target.date;
-    header(`Tabla · ${dateTitle(d)}`, `${scopeLabel(d)} · solo puntos del día`);
-    const casuals = st.dates.filter((x) => x.kind === 'casual');
-    if (casuals.length > 1) {
-      picker = `<label class="label" for="pick-casual" style="margin:16px 16px 8px">Día casual</label>
-        <div style="padding:0 16px"><select id="pick-casual" class="field" data-act="pick-casual" style="width:100%">
-          ${[...casuals].reverse().map((x) => `<option value="${x.id}" ${x.id === d.id ? 'selected' : ''}>${dateTitle(x)} · ${fmtShort.format(new Date(x.at))}${x.closed ? '' : ' · en juego'}</option>`).join('')}
-        </select></div>`;
-    }
+    header('Tabla · Día casual', `${fmtShort.format(new Date(target.date.at))}${target.date.closed ? '' : ' · en juego'}`);
   }
   main.innerHTML = `
     <div class="narrow">
       ${picker}
       ${banner}
-      <h2 class="sec-title">Clasificación <span class="aside">puntos, luego mesas ganadas</span></h2>
-      ${standingsTable(list, { moves: movesFor(target.scope) })}
-      <div class="legend">
-        <span>${icon.up()}subió en la última ronda</span>
-        <span>${icon.down()}bajó</span>
-        <span>1.º 4 pts · 2.º 3 · 3.º 2 · 4.º 1</span>
-      </div>
-      ${target.kind === 'liga' && target.league.status === 'active' && target.league.dates != null ? `
-      <div class="backup" style="margin-top:22px">
-        <h2>Fechas de la liga</h2>
-        <p>${leagueDatesText(target.league)}. Puedes ampliar la liga; no se puede recortar.</p>
-        <div class="row"><button class="btn secondary" data-act="extend-league">${icon.plus()}Ampliar fechas</button></div>
-      </div>` : ''}
+      ${list.length ? standingsTable(list, { moves: movesFor(target.scope) }) : '<section class="empty"><h2>Sin resultados todavía</h2><p>La tabla aparece al jugar la primera fecha.</p></section>'}
+      ${panel}
     </div>`;
-  dock(`<button class="btn gold" data-act="export">${icon.share()}Exportar imagen</button>`);
+  dock(list.length ? `<button class="btn gold" data-act="export">${icon.share()}Exportar imagen</button>` : '');
 }
 
 // ——— Vista: Jugadores ———
 function viewJugadores(main) {
-  header('Jugadores', `${plural(st.players.length, 'registrado', 'registrados')} · comunes a liga y casual`);
-  const byPts = new Map(rows.map((r) => [r.id, r]));
+  header('Jugadores', plural(st.players.length, 'registrado', 'registrados'));
   main.innerHTML = `
     <div class="narrow">
       <form class="add" data-form="add-player" autocomplete="off">
@@ -515,11 +500,10 @@ function viewJugadores(main) {
       ${st.players.length ? `
       <div class="panel"><ul class="roster">
         ${[...st.players].sort((a, b) => a.name.localeCompare(b.name, 'es')).map((p) => {
-          const r = byPts.get(p.id);
-          return `<li><span>${esc(p.name)}</span><span class="meta">${plural(r.played, 'mesa', 'mesas')}</span><span class="pts">${r.points}</span></li>`;
+          return `<li><span>${esc(p.name)}</span></li>`;
         }).join('')}
       </ul></div>
-      <p class="hint">Mesas y puntos de ${st.league.id ? leagueName(st.leagueById.get(st.league.id)) : 'la liga'}. Los jugadores no se eliminan: sus resultados quedan en el historial. Quien se suma a mitad de liga empieza en las últimas mesas.</p>` : '<p class="hint">Agrega a cada competidor una sola vez; luego eliges quién juega cada día.</p>'}
+` : '<p class="hint">Agrega a cada jugador una vez; cada día eliges quién juega.</p>'}
     </div>`;
   dock('');
 }
@@ -532,17 +516,16 @@ function seatedHow(e) {
 }
 
 function viewHistorial(main) {
+  const casualId = st.lastCasual?.id;
   const inCtx = (e) => {
-    if (e.type === 'player-add') return true;
-    const lid = st.entryLeague.get(e.seq);
-    if (app.ctx === 'liga') return Boolean(lid);
-    if (lid) return false;
-    return e.dateId != null;
+    if (!st.applied.has(e.seq)) return false;
+    if (app.ctx === 'liga') return Boolean(st.entryLeague.get(e.seq));
+    return casualId != null && e.dateId === casualId;
   };
   const entries = st.entries.filter(inCtx);
-  header(`Historial · ${app.ctx === 'liga' ? 'Liga' : 'Casual'}`, `${plural(entries.length, 'registro', 'registros')} · nada se borra ni se edita`);
+  header(`Historial · ${app.ctx === 'liga' ? 'Liga' : 'Día casual'}`, 'Los resultados no se editan');
   const groups = [];
-  let current = { title: 'Jugadores y ligas', items: [] };
+  let current = { title: 'Liga', items: [] };
   groups.push(current);
   for (const e of entries) {
     if (e.type === 'date-open') {
@@ -553,7 +536,7 @@ function viewHistorial(main) {
   }
 
   const item = (e) => {
-    const when = `<p class="when">${esc(fmtTime.format(new Date(e.at)))}</p>`;
+    const when = `<p class="when">${esc(fmtTime.format(new Date(e.at)))}${e.by && app.cloud ? ` · ${esc(e.by.split('@')[0])}` : ''}</p>`;
     const d = e.dateId ? st.dateById.get(e.dateId) : null;
     const l = st.leagueById.get(e.leagueId ?? st.entryLeague.get(e.seq));
     switch (e.type) {
@@ -584,7 +567,7 @@ function viewHistorial(main) {
 
   main.innerHTML = `
     <div class="narrow">
-      ${app.ctx === 'liga' && st.activeLeague ? `<div class="tools" style="padding-top:16px"><button class="btn quiet" data-act="adjust">${icon.scale()}Ajustar puntos</button></div>` : ''}
+      ${app.ctx === 'liga' && st.activeLeague && st.players.length ? `<div class="tools" style="padding-top:16px"><button class="btn quiet" data-act="adjust">${icon.scale()}Ajustar puntos</button></div>` : ''}
       ${entries.length ? `
         <ul class="log">
           ${[...groups].reverse().filter((g) => g.items.length).map((g) => `
@@ -593,14 +576,69 @@ function viewHistorial(main) {
         </ul>` : '<section class="empty"><h2>Sin registros todavía</h2><p>Cada jugador, ronda, resultado y ajuste queda aquí, en orden, y no se puede editar.</p></section>'}
       <section class="backup">
         <h2>Copia de seguridad</h2>
-        <p>Los datos viven solo en este dispositivo. Descarga una copia después de cada día de juego.</p>
+        <p>${app.cloud ? 'Los datos están en la nube. La copia es un respaldo extra.' : 'Los datos viven solo en este navegador. Descarga una copia después de cada día.'}</p>
         <div class="row">
           <button class="btn secondary" data-act="backup" ${st.entries.length ? '' : 'disabled'}>${icon.download()}Descargar copia</button>
-          ${!st.entries.length && !app.demo ? '<label class="btn secondary">Restaurar copia<input type="file" accept="application/json,.json" data-act="restore" class="vh" /></label>' : ''}
+          
         </div>
       </section>
     </div>`;
   dock('');
+}
+
+// ——— Acceso (nube) ———
+function viewGate(main) {
+  const g = app.gate;
+  const screens = {
+    loading: ['Conectando…', '', ''],
+    'signed-out': ['Liga Commander', 'Entra con tu cuenta de Google para ver y manejar la liga.', '<button class="btn primary" data-act="sign-in">Entrar con Google</button>'],
+    'no-space': ['Liga nueva en la nube', `Aún no hay datos. Al crearla, ${esc(g.email ?? '')} queda como dueño y puede agregar a otros organizadores.`, '<button class="btn primary" data-act="create-space">Crear la liga en la nube</button>'],
+    denied: ['Sin acceso', `La cuenta ${esc(g.email ?? '')} no es organizadora. Pide al dueño de la liga que te agregue.`, '<button class="btn secondary" data-act="sign-out">Usar otra cuenta</button>'],
+    error: ['No se pudo conectar', esc(g.message ?? ''), '<button class="btn secondary" data-act="reload">Reintentar</button>'],
+  };
+  const [title, text, action] = screens[g.status] ?? screens.loading;
+  header(title, '', { bare: true });
+  main.innerHTML = text || action ? `<section class="empty"><p>${text}</p>${action ? `<div class="row" style="margin-top:18px">${action}</div>` : ''}</section>` : '';
+  dock('');
+}
+
+function accountSheet() {
+  const a = app.account;
+  const isOwner = a.owner === a.email;
+  openSheet(`
+    ${sheetHead('Cuenta')}
+    <div class="body">
+      <p>Conectado como <strong>${esc(a.email)}</strong>${isOwner ? ' (dueño)' : ''}.</p>
+      <h3 class="label" style="margin-top:18px">Organizadores</h3>
+      <ul class="editors">
+        ${a.editors.map((e) => `<li><span>${esc(e)}</span>${isOwner && e !== a.owner ? `<button class="btn quiet" data-rm="${esc(e)}" aria-label="Quitar a ${esc(e)}">${icon.close()}</button>` : ''}</li>`).join('')}
+      </ul>
+      ${isOwner ? `
+        <form class="add" data-form="add-editor" autocomplete="off" style="padding:12px 0 0">
+          <label for="new-editor" class="vh">Correo de Google</label>
+          <input id="new-editor" class="field" type="email" placeholder="correo@gmail.com" required />
+          <button class="btn primary" type="submit">${icon.plus()}Agregar</button>
+        </form>` : ''}
+      <p class="err" id="acct-err" role="alert"></p>
+    </div>
+    <div class="ft">
+      <button class="btn secondary" data-step="sign-out">Cerrar sesión</button>
+      <button class="btn primary" data-act="close-sheet">Listo</button>
+    </div>`, (el) => {
+    const fail = (err) => { el.querySelector('#acct-err').textContent = err.message; };
+    el.onclick = async (ev) => {
+      if (ev.target.closest('[data-act="close-sheet"]')) return closeSheet();
+      if (ev.target.closest('[data-step="sign-out"]')) { closeSheet(); return app.cloud.signOut(); }
+      const rm = ev.target.closest('[data-rm]')?.dataset.rm;
+      if (rm) { try { await app.cloud.removeEditor(rm); accountSheet(); } catch (err) { fail(err); } }
+    };
+    el.onsubmit = async (ev) => {
+      ev.preventDefault();
+      const v = el.querySelector('#new-editor').value.trim();
+      if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(v)) return fail(new Error('Escribe un correo válido.'));
+      try { await app.cloud.addEditor(v); toast(`${v} ahora es organizador.`); accountSheet(); } catch (err) { fail(err); }
+    };
+  });
 }
 
 // ——— Hojas ———
@@ -744,7 +782,6 @@ function closeDateSheet(d, { early = false } = {}) {
         const entry = attempt(() => closeDate(st, d.id, { discardPending: early || pending.length > 0 }));
         if (!entry) return;
         closeSheet();
-        if (d.kind === 'casual') app.tablaCasual = d.id;
         await commit(entry, `${dateTitle(d)} cerrad${fem(d)}.`);
         go('tabla');
       }
@@ -800,13 +837,13 @@ function cancelLeagueSheet() {
       <div class="body">
         <div class="seg" role="radiogroup" aria-label="Cómo cancelar" style="margin:0">
           <button type="button" role="radio" aria-checked="${mode === 'archive'}" data-mode="archive"><strong>Archivar</strong><span>Queda cancelada, sin campeón, con su tabla e historial visibles.</span></button>
-          <button type="button" role="radio" aria-checked="${mode === 'delete'}" data-mode="delete"><strong>Borrar</strong><span>Se elimina de este dispositivo con sus fechas, resultados y ajustes.</span></button>
+          <button type="button" role="radio" aria-checked="${mode === 'delete'}" data-mode="delete"><strong>Borrar</strong><span>Desaparece con sus fechas, resultados y ajustes.</span></button>
         </div>
         ${mode === 'archive' ? `
           <label class="label" for="cancel-reason">Motivo</label>
           <textarea id="cancel-reason" class="field" style="width:100%" maxlength="160" placeholder="Ej.: la tienda cerró por la temporada">${esc(reason)}</textarea>
         ` : `
-          <div class="seal warn">${icon.close()}<p><strong>Esto no se puede deshacer.</strong> Se borran ${leagueName(l)}, sus ${plural(l.dateIds.length, 'fecha', 'fechas')} y sus ajustes. Los jugadores y los días casuales se conservan. Descarga una copia antes si dudas.</p></div>
+          <div class="seal warn">${icon.close()}<p><strong>Esto no se puede deshacer.</strong> Se borran ${leagueName(l)}, sus ${plural(l.dateIds.length, 'fecha', 'fechas')} y sus ajustes. Los jugadores y el día casual se conservan.</p></div>
           <label class="label" for="cancel-confirm">Escribe BORRAR para confirmar</label>
           <input id="cancel-confirm" class="field" style="width:100%" autocomplete="off" autocapitalize="characters" />
         `}
@@ -831,13 +868,10 @@ function cancelLeagueSheet() {
             await commit(entry, `${leagueName(l)} cancelada y archivada.`);
           } else {
             if (el.querySelector('#cancel-confirm').value.trim().toUpperCase() !== 'BORRAR') throw new Error('Escribe BORRAR para confirmar.');
-            const next = purgeLeague(app.store.log, l.id);
+            const entry = deleteLeague(st, l.id);
             closeSheet();
-            await app.store.replaceAll(next);
             app.tablaLeague = null;
-            refresh();
-            render();
-            toast(`${leagueName(l)} borrada.`);
+            await commit(entry, `${leagueName(l)} borrada.`);
           }
         } catch (e) {
           err.textContent = e.message;
@@ -1041,12 +1075,20 @@ document.addEventListener('click', async (ev) => {
   const actEl = ev.target.closest('[data-act]');
   const act = actEl?.dataset.act;
   if (!act) return;
-  const d = st.open[app.ctx];
+  const d = st?.open[app.ctx];
   if (act === 'result' && d) resultSheet(d, Number(actEl.dataset.table));
   else if (act === 'next-round' && d) roundSheet(d);
   else if (act === 'close-date' && d) closeDateSheet(d);
   else if (act === 'leave' && d) leaveSheet(d);
   else if (act === 'adjust') adjustSheet();
+  else if (act === 'account') accountSheet();
+  else if (act === 'sign-in') app.cloud.signIn().catch((err) => toast(err.message, true));
+  else if (act === 'sign-out') app.cloud.signOut();
+  else if (act === 'reload') location.reload();
+  else if (act === 'create-space') app.cloud.createSpace().catch((err) => toast(err.message, true));
+  else if (act === 'upload-local') {
+    try { await app.store.restore(app.localStore.log); toast('Datos de este equipo subidos.'); } catch (err) { toast(err.message, true); }
+  }
   else if (act === 'cancel-league') cancelLeagueSheet();
   else if (act === 'extend-league') extendSheet();
   else if (act === 'export') exportImage().catch(() => toast('No se pudo crear la imagen.', true));
@@ -1065,7 +1107,6 @@ document.addEventListener('change', (ev) => {
   if (ev.target.closest('#sheet')) return;
   if (ev.target.matches('[data-act="restore"]') && ev.target.files[0]) { restoreBackup(ev.target.files[0]); return; }
   if (ev.target.matches('[data-act="pick-league"]')) { app.tablaLeague = ev.target.value; render(); return; }
-  if (ev.target.matches('[data-act="pick-casual"]')) { app.tablaCasual = ev.target.value; render(); return; }
   if (handlePick(ev)) syncPlan(document);
 });
 
@@ -1094,6 +1135,8 @@ async function boot() {
     const bar = $('#demo-bar');
     bar.hidden = false;
     bar.innerHTML = `<span>Datos de ejemplo · nada se guarda</span><a href="${location.pathname}">Salir</a>`;
+  } else if (firebaseConfig) {
+    return bootCloud();
   } else {
     try {
       app.store = await createStore();
@@ -1105,6 +1148,41 @@ async function boot() {
   refresh();
   app.view = VIEWS.some(([v]) => v === location.hash.slice(1)) ? location.hash.slice(1) : 'ronda';
   render();
+}
+
+async function bootCloud() {
+  const rnd = () => (crypto.randomUUID?.() ?? Math.random().toString(36).slice(2) + Date.now().toString(36)).replace(/-/g, '').slice(0, 10);
+  setIdFactory(rnd);
+  app.view = VIEWS.some(([v]) => v === location.hash.slice(1)) ? location.hash.slice(1) : 'ronda';
+  app.store = createMemoryStore();
+  app.gate = { status: 'loading' };
+  refresh();
+  render();
+  try {
+    app.localStore = await createStore();
+    app.localCount = app.localStore.log.length;
+  } catch {
+    app.localCount = 0;
+  }
+  const { connectCloud } = await import('./cloud.js');
+  let wired = null;
+  app.cloud = connectCloud(firebaseConfig, SPACE_ID, (state) => {
+    app.account = state;
+    if (state.status === 'ready') {
+      if (wired !== state.store) {
+        wired = state.store;
+        state.store.onWriteError((err) => toast(`No se guardó en la nube: ${err.message}`, true));
+      }
+      app.store = state.store;
+      app.gate = state.ready ? null : { status: 'loading', email: state.email };
+    } else {
+      app.store = createMemoryStore();
+      app.gate = state;
+      if (sheet().open) closeSheet();
+    }
+    refresh();
+    render();
+  });
 }
 
 boot();

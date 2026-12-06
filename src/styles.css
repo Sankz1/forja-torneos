@@ -336,3 +336,16 @@ ol.order-pick { padding: 0; margin: 16px 0 0; }
 .ended.finished { box-shadow: inset 0 0 0 2px var(--gold); }
 .ended.cancelled { box-shadow: inset 0 0 0 2px var(--red); }
 .champ .n { margin-top: 0; }
+
+/* ——— Cuenta y acceso ——— */
+.topline { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 14px; }
+.topline .ctx { margin-bottom: 0; }
+.acct { flex: none; width: 40px; height: 40px; border: 0; border-radius: 50%; background: var(--panel-2); color: var(--ink); font: 700 18px/1 var(--font-num); box-shadow: inset 0 0 0 2px var(--line-strong); touch-action: manipulation; }
+@media (hover: hover) { .acct:hover { box-shadow: inset 0 0 0 2px var(--green); } }
+.top .bar .acct { margin-left: 12px; }
+body.gated #tabs, body.gated #dock:empty { display: none; }
+body.gated #main { padding-bottom: 32px; }
+.editors { list-style: none; display: grid; gap: 6px; margin-top: 8px; }
+.editors li { display: flex; align-items: center; justify-content: space-between; gap: 8px; min-height: 44px; padding: 0 0 0 14px; border-radius: var(--r); background: var(--ground-deep); overflow-wrap: anywhere; }
+.editors .btn { min-height: 44px; width: 44px; padding: 0; }
+.league-tools { padding: 22px 16px 0; }

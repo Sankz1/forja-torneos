@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  replay, standings, createLeague, extendLeague, cancelLeague, purgeLeague,
+  replay, standings, createLeague, extendLeague, cancelLeague, deleteLeague, nextRound,
   addPlayer, openDate, recordResult, closeDate, adjust,
 } from '../src/league.js';
 
@@ -101,7 +101,7 @@ test('extendLeague only grows the active league', () => {
   assert.equal(replay(log).activeLeague.dates, 6);
 });
 
-test('purgeLeague removes the league and everything in it, keeps players and casual days, renumbers seq', () => {
+test('deleteLeague hides the league and everything in it; players and casual days stay', () => {
   const log = base();
   apply(log, openDate(replay(log), ids(log), first, 'casual'));
   sealAll(log, replay(log).open.casual);
@@ -109,14 +109,67 @@ test('purgeLeague removes the league and everything in it, keeps players and cas
   apply(log, openDate(replay(log), ids(log), first, 'liga'));
   sealAll(log, replay(log).open.liga);
   apply(log, adjust(replay(log), 'p2', -1, 'tarde'));
-  const out = purgeLeague(log, 'l1');
-  out.forEach((e, i) => assert.equal(e.seq, i + 1));
-  const st = replay(out);
+  apply(log, deleteLeague(replay(log), 'l1'));
+  const st = replay(log);
   assert.equal(st.leagues.length, 0);
   assert.equal(st.players.length, 6);
   assert.equal(st.dates.length, 1);
   assert.equal(st.dates[0].kind, 'casual');
   assert.equal(st.adjustments.length, 0);
+  assert.equal(st.open.liga, null);
+  // Una liga nueva tras borrar no queda oculta aunque reciba el mismo id.
+  apply(log, createLeague(replay(log), 4));
+  assert.equal(replay(log).activeLeague.dates, 4);
+});
+
+test('league table lists only players who took part in the league', () => {
+  const log = base(8);
+  apply(log, openDate(replay(log), ids(log).slice(0, 6), first, 'liga'));
+  sealAll(log, replay(log).open.liga);
+  apply(log, adjust(replay(log), 'p8', 2, 'bono'));
+  const names = standings(replay(log)).map((r) => r.id).sort();
+  assert.deepEqual(names, ['p1', 'p2', 'p3', 'p4', 'p5', 'p6', 'p8']);
+});
+
+test('casual table lists only that day players; casual days have no number', () => {
+  const log = base(8);
+  apply(log, openDate(replay(log), ids(log).slice(0, 6), first, 'casual'));
+  const d = replay(log).open.casual;
+  assert.equal(standings(replay(log), d.id).length, 6);
+  assert.equal(d.casualN, undefined);
+});
+
+test('newcomers still get seated in a league day even though they are not on the table yet', () => {
+  const log = base(8);
+  apply(log, openDate(replay(log), ids(log).slice(0, 6), first, 'liga'));
+  sealAll(log, replay(log).open.liga);
+  apply(log, closeDate(replay(log), replay(log).open.liga.id));
+  apply(log, openDate(replay(log), ids(log), first, 'liga'));
+  const seats = replay(log).open.liga.rounds[0].tables.flat().flatMap((t) => t.seats);
+  assert.equal(seats.length, 8);
+  assert.ok(replay(log).open.liga.rounds[0].tables.at(-1).seats.includes('p8'));
+});
+
+test('replay tolerates entries that collide when two organizers write at once', () => {
+  const log = base(8);
+  const st0 = replay(log);
+  const a = openDate(st0, ids(log), first, 'liga');
+  const b = openDate(st0, ids(log), () => 0.99, 'liga');
+  apply(log, a);
+  apply(log, b.map((e) => ({ ...e, dateId: 'dX' })));
+  let st = replay(log);
+  assert.equal(st.dates.length, 1);
+  const d = st.open.liga;
+  const t = d.rounds[0].tables[0];
+  const r1 = recordResult(st, d.id, 1, 1, t.seats);
+  const r2 = recordResult(st, d.id, 1, 1, [...t.seats].reverse());
+  apply(log, [r1, r2]);
+  st = replay(log);
+  assert.deepEqual(st.open.liga.rounds[0].tables[0].result.order, t.seats);
+  apply(log, { type: 'player-add', playerId: 'p1', name: 'Duplicado' });
+  apply(log, { type: 'result', dateId: 'nada', round: 1, table: 1, order: [], points: {} });
+  st = replay(log);
+  assert.equal(st.players.length, 8);
 });
 
 test('legacy logs: league-setup becomes league l1 and later setups extend it', () => {

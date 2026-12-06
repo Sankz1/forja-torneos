@@ -334,6 +334,9 @@ Always visible at the top: in the header bar on desktop, above the title on mobi
 - **Cancel sheet:** archive or delete as radio cards (the day-type card style). Delete shows a **warning box** (the seal box with a red inset and a red icon), a typed "BORRAR" confirmation, and a **danger button**: red fill with #2a0608 text.
 - **League ended notice:** panel block with a 2px inset, gold for finished, red for cancelled; a 20px condensed title and the champion or the cancel reason.
 
+### Account and access
+With Firebase on, a 40px round **account button** (panel-lift, strong-hairline inset, the email initial in condensed 18px) sits right of the mode switch. It opens a sheet with the signed-in email, the organizers list (owner can add by email or remove) and sign-out. Before access, a **gate screen** replaces the app: header band without mode switch or tabs, one panel with a short line and one action (Entrar con Google, Crear la liga en la nube, Usar otra cuenta).
+
 ### Day-type selector
 Two side-by-side radio cards in a two-column grid with an 8px gap: "Día de liga" and "Día casual". Each card is a panel with a 2px hairline inset, a condensed uppercase 18px name and a 14px muted description, at least 64px tall. Checked: panel-lift fill, 2px green inset ring, green name. Disabled (a finished league): disabled ink for name and description at full opacity. The **compact** variant (the Liga / Día casual toggle on Tabla) drops the description, centres the name and shrinks to 48px.
 

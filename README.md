@@ -16,9 +16,17 @@ App web para llevar una liga de Commander desde un solo dispositivo: jugadores, 
 - **Salir de un día:** pausarlo (queda abierto y se retoma después; puede haber una fecha de liga y un día casual abiertos a la vez) o cerrarlo ya (las mesas sin sellar se descartan y quedan anotadas).
 - **Cancelar la liga:** archivarla (sin campeón, con su historial) y empezar otra desde 0, o borrarla del dispositivo escribiendo BORRAR.
 
-## Datos
+## Datos en la nube (Firebase)
 
-Todo se guarda en el navegador (IndexedDB) del dispositivo que se usa. Descarga una copia de seguridad desde **Historial** después de cada fecha.
+Con Firebase, la liga se guarda en Firestore y se ve igual en el celular y en el PC. Funciona sin internet por un rato y sincroniza al volver. Entran solo los organizadores, con su cuenta de Google.
+
+1. En https://console.firebase.google.com crea un proyecto.
+2. **Authentication > Sign-in method:** activa **Google**. En **Settings > Authorized domains** agrega `sankz1.github.io`.
+3. **Firestore Database:** créala (modo producción). En **Reglas**, pega el contenido de `firestore.rules` y publica.
+4. **Configuración del proyecto > Tus apps > Web (</>):** registra la app y copia el objeto `firebaseConfig` en `src/firebase-config.js`.
+5. Publica. La primera persona que entra crea la liga en la nube y queda como dueña; desde el botón de cuenta (arriba) agrega a los demás organizadores por correo.
+
+Si `firebaseConfig` es `null`, la app guarda solo en el navegador (IndexedDB). Datos que ya estén en un equipo se pueden subir a la nube vacía desde la pantalla inicial.
 
 ## Desarrollo
 
