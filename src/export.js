@@ -257,12 +257,23 @@ function podiumCard(ctx, { x, y, w, h, place, row, art }) {
   ctx.fillStyle = '#120e10';
   ctx.fill();
   ctx.restore();
-  // Arte
+  // Arte: ocupa la parte de arriba sin sombras encima; los textos van en una
+  // franja oscura abajo, así el comandante se ve completo.
+  const textH = art ? 168 : 140;
+  const artH = h - textH + 40;
   ctx.save();
   rr(ctx, x, y, w, h, r);
   ctx.clip();
+  ctx.fillStyle = '#0f0b0d';
+  ctx.fillRect(x, y, w, h);
   if (art?.img) {
-    coverImage(ctx, art.img, x, y, w, h);
+    coverImage(ctx, art.img, x, y, w, artH, 0.4);
+    // Fundido del arte hacia la franja de texto
+    const fade = ctx.createLinearGradient(0, y + artH - 90, 0, y + artH);
+    fade.addColorStop(0, 'rgba(15,11,13,0)');
+    fade.addColorStop(1, 'rgba(15,11,13,1)');
+    ctx.fillStyle = fade;
+    ctx.fillRect(x, y + artH - 90, w, 90);
   } else {
     const g = ctx.createRadialGradient(x + w / 2, y + h * 0.35, 10, x + w / 2, y + h * 0.35, h * 0.8);
     g.addColorStop(0, t.c);
@@ -270,14 +281,12 @@ function podiumCard(ctx, { x, y, w, h, place, row, art }) {
     ctx.fillStyle = g;
     ctx.fillRect(x, y, w, h);
   }
-  const shade = ctx.createLinearGradient(0, y, 0, y + h);
-  shade.addColorStop(0, 'rgba(8,6,8,0.35)');
-  shade.addColorStop(0.3, 'rgba(8,6,8,0)');
-  shade.addColorStop(0.45, 'rgba(8,6,8,0.3)');
-  shade.addColorStop(0.7, 'rgba(8,6,8,0.78)');
-  shade.addColorStop(1, 'rgba(8,6,8,0.95)');
-  ctx.fillStyle = shade;
-  ctx.fillRect(x, y, w, h);
+  // Leve sombra arriba para que la medalla resalte
+  const top = ctx.createLinearGradient(0, y, 0, y + 70);
+  top.addColorStop(0, 'rgba(8,6,8,0.45)');
+  top.addColorStop(1, 'rgba(8,6,8,0)');
+  ctx.fillStyle = top;
+  ctx.fillRect(x, y, w, 70);
   ctx.restore();
   // Marco metálico
   const metal = ctx.createLinearGradient(x, y, x + w, y + h);
@@ -480,7 +489,7 @@ export async function renderStandingsImage({ title, edition, info, footer, rows,
   const titleY = FRAME + 40;
   const titleH = edition ? 210 : 150;
   const podiumTop = titleY + titleH + (info ? 118 : 76);
-  const podiumH = top.length ? 430 : 0;
+  const podiumH = top.length ? 500 : 0;
   const tableTop = podiumTop + podiumH + (top.length ? 64 : 0);
   const headH = 86;
   let rowH = 62;
