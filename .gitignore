@@ -1,0 +1,6 @@
+node_modules/
+dist/
+.impeccable/review/
+.impeccable/mocks/
+.impeccable/questions/
+.impeccable/config.local.json

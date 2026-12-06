@@ -1,0 +1,508 @@
+{
+  "schemaVersion": 2,
+  "generatedAt": "2026-12-06T16:44:00.244Z",
+  "title": "Design System: Liga Commander",
+  "extensions": {
+    "colorMeta": {
+      "ground": {
+        "role": "neutral",
+        "displayName": "Broadcast Night",
+        "canonical": "#0c1b3a",
+        "tonalRamp": [
+          "#152037",
+          "#213869",
+          "#294f9e",
+          "#3166d3",
+          "#6a8ed7",
+          "#9fb4e0",
+          "#cbd6eb",
+          "#edf1f7"
+        ]
+      },
+      "ground-deep": {
+        "role": "neutral",
+        "displayName": "Deep Night",
+        "canonical": "#08142b",
+        "tonalRamp": [
+          "#142138",
+          "#1f396a",
+          "#2650a1",
+          "#2d67d7",
+          "#678fda",
+          "#9db5e1",
+          "#cbd6ec",
+          "#edf1f7"
+        ]
+      },
+      "panel": {
+        "role": "neutral",
+        "displayName": "Panel",
+        "canonical": "#13264d",
+        "tonalRamp": [
+          "#162136",
+          "#243966",
+          "#2d519a",
+          "#3768cd",
+          "#6e8fd3",
+          "#a1b5dd",
+          "#cdd6ea",
+          "#eef1f7"
+        ]
+      },
+      "panel-2": {
+        "role": "neutral",
+        "displayName": "Panel Lift",
+        "canonical": "#1a3263",
+        "tonalRamp": [
+          "#172136",
+          "#253a65",
+          "#2f5298",
+          "#3a69ca",
+          "#7090d1",
+          "#a2b5dc",
+          "#cdd6e9",
+          "#eef1f7"
+        ]
+      },
+      "panel-3": {
+        "role": "neutral",
+        "displayName": "Panel Peak",
+        "canonical": "#22407a",
+        "tonalRamp": [
+          "#172235",
+          "#263b64",
+          "#315396",
+          "#3c6cc8",
+          "#7292d0",
+          "#a3b6db",
+          "#ced7e9",
+          "#eef1f7"
+        ]
+      },
+      "line": {
+        "role": "neutral",
+        "displayName": "Hairline",
+        "canonical": "rgba(255, 255, 255, 0.08)"
+      },
+      "line-strong": {
+        "role": "neutral",
+        "displayName": "Strong Hairline",
+        "canonical": "rgba(255, 255, 255, 0.16)"
+      },
+      "ink": {
+        "role": "neutral",
+        "displayName": "Ink",
+        "canonical": "#ffffff"
+      },
+      "ink-2": {
+        "role": "neutral",
+        "displayName": "Soft Ink",
+        "canonical": "#c9d4ea",
+        "tonalRamp": [
+          "#1b2232",
+          "#2d3d5d",
+          "#3c568b",
+          "#4c70b9",
+          "#7c94c5",
+          "#aab8d5",
+          "#d1d8e6",
+          "#eff1f6"
+        ]
+      },
+      "muted": {
+        "role": "neutral",
+        "displayName": "Muted",
+        "canonical": "#9fb0d0",
+        "tonalRamp": [
+          "#1d242f",
+          "#323f58",
+          "#455a82",
+          "#5875ac",
+          "#8498bd",
+          "#aebad0",
+          "#d3d9e4",
+          "#f0f1f5"
+        ]
+      },
+      "disabled-ink": {
+        "role": "neutral",
+        "displayName": "Disabled Ink",
+        "canonical": "#8394b6",
+        "tonalRamp": [
+          "#1f242d",
+          "#374053",
+          "#4c5c7b",
+          "#6277a2",
+          "#8b99b6",
+          "#b2bbcc",
+          "#d5d9e2",
+          "#f0f2f4"
+        ]
+      },
+      "pitch-green": {
+        "role": "primary",
+        "displayName": "Pitch Green",
+        "canonical": "#2bd67b",
+        "tonalRamp": [
+          "#153825",
+          "#206a42",
+          "#27a060",
+          "#2ed67d",
+          "#68d99d",
+          "#9ee1bd",
+          "#cbecda",
+          "#edf7f2"
+        ]
+      },
+      "pitch-green-hover": {
+        "role": "primary",
+        "displayName": "Pitch Green Bright",
+        "canonical": "#4ae290",
+        "tonalRamp": [
+          "#133925",
+          "#1d6c42",
+          "#23a45e",
+          "#28dc7b",
+          "#64dd9c",
+          "#9be3bc",
+          "#caedda",
+          "#edf8f2"
+        ]
+      },
+      "green-ink": {
+        "role": "primary",
+        "displayName": "Green Ink",
+        "canonical": "#062a17",
+        "tonalRamp": [
+          "#133a25",
+          "#1c6e43",
+          "#20a760",
+          "#25df7d",
+          "#62df9d",
+          "#9ae4bd",
+          "#c9edda",
+          "#edf8f2"
+        ]
+      },
+      "trophy-gold": {
+        "role": "secondary",
+        "displayName": "Trophy Gold",
+        "canonical": "#f5c542",
+        "tonalRamp": [
+          "#3e310f",
+          "#765c14",
+          "#b48913",
+          "#f1b613",
+          "#ecc356",
+          "#ecd493",
+          "#f1e5c6",
+          "#f9f5eb"
+        ]
+      },
+      "alert-red": {
+        "role": "tertiary",
+        "displayName": "Alert Red",
+        "canonical": "#ff6b70",
+        "tonalRamp": [
+          "#400c0e",
+          "#7b0e12",
+          "#bd0a10",
+          "#fe060f",
+          "#f44d53",
+          "#f18e91",
+          "#f3c3c5",
+          "#faebeb"
+        ]
+      },
+      "red-ink": {
+        "role": "tertiary",
+        "displayName": "Red Ink",
+        "canonical": "#2a0608",
+        "tonalRamp": [
+          "#2a0608",
+          "#5a1015",
+          "#8c1820",
+          "#bd2029",
+          "#e04a52",
+          "#ec8a8f",
+          "#f5c4c6",
+          "#fbeced"
+        ]
+      },
+      "backdrop": {
+        "role": "neutral",
+        "displayName": "Backdrop",
+        "canonical": "rgba(4, 10, 24, 0.72)"
+      }
+    },
+    "typographyMeta": {
+      "display": {
+        "displayName": "Display",
+        "purpose": "Matchday title in the header band; 96px in the export image."
+      },
+      "headline": {
+        "displayName": "Headline",
+        "purpose": "Sheet titles and empty-state titles."
+      },
+      "title": {
+        "displayName": "Title",
+        "purpose": "Fixture headers and small panel titles."
+      },
+      "body": {
+        "displayName": "Body",
+        "purpose": "Player names, sentences, fields."
+      },
+      "label": {
+        "displayName": "Label",
+        "purpose": "Column headers, section titles, tabs, field labels; uppercase, muted."
+      },
+      "numeral": {
+        "displayName": "Numeral",
+        "purpose": "Positions, counts and scores; tabular."
+      },
+      "numeral-points": {
+        "displayName": "Points",
+        "purpose": "The standings points column."
+      },
+      "button": {
+        "displayName": "Button",
+        "purpose": "Every button label; uppercase."
+      },
+      "body-compact": {
+        "displayName": "Body Compact",
+        "purpose": "Header subline, plan summary, seal warning, adjustment preview, history orders."
+      },
+      "body-small": {
+        "displayName": "Body Small",
+        "purpose": "Hints, errors, legends, metadata, day-type option descriptions."
+      },
+      "label-section": {
+        "displayName": "Label Section",
+        "purpose": "Section titles, history date headers, desktop tabs."
+      },
+      "label-state": {
+        "displayName": "Label State",
+        "purpose": "Fixture state, field labels, demo banner."
+      }
+    },
+    "shadows": [
+      {
+        "name": "sheet-lift",
+        "value": "0 -12px 40px rgba(0, 0, 0, 0.45)",
+        "purpose": "Modal sheet only, over a rgba(4, 10, 24, 0.72) backdrop."
+      },
+      {
+        "name": "toast-lift",
+        "value": "0 8px 24px rgba(0, 0, 0, 0.35)",
+        "purpose": "The inverted toast only."
+      },
+      {
+        "name": "focus-ring",
+        "value": "outline: 3px solid #f5c542; outline-offset: 2px; border-radius: 4px",
+        "purpose": "Keyboard focus on every interactive element."
+      }
+    ],
+    "motion": [
+      {
+        "name": "ease-out",
+        "value": "cubic-bezier(0.16, 1, 0.3, 1)",
+        "purpose": "Every authored transition."
+      },
+      {
+        "name": "standings-reorder",
+        "value": "420ms ease-out, FLIP translateY with rgba(43,214,123,0.16) wash fading to transparent",
+        "purpose": "Rows slide to their new rank after a result is sealed."
+      },
+      {
+        "name": "sheet-in",
+        "value": "320ms ease-out, translateY(40px) and opacity 0 to rest",
+        "purpose": "Bottom sheet entrance."
+      },
+      {
+        "name": "press",
+        "value": "scale(0.97), 120ms ease-out",
+        "purpose": "Button press feedback."
+      },
+      {
+        "name": "reduced-motion",
+        "value": "animation and transition durations 0.01ms",
+        "purpose": "prefers-reduced-motion: reduce disables all motion."
+      }
+    ],
+    "breakpoints": [
+      {
+        "name": "compact-standings",
+        "value": "max-width: 599px"
+      },
+      {
+        "name": "desktop",
+        "value": "960px"
+      }
+    ]
+  },
+  "components": [
+    {
+      "name": "Primary Button",
+      "kind": "button",
+      "refersTo": "button-primary",
+      "description": "The one next action on the screen: green with green-ink text.",
+      "html": "<button class=\"ds-btn ds-btn-primary\">Registrar resultado</button>",
+      "css": ".ds-btn { display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-height: 48px; padding: 0 18px; border: 0; border-radius: 8px; font: 700 18px/1 'Barlow Condensed', 'Barlow', system-ui, sans-serif; text-transform: uppercase; letter-spacing: 0.05em; cursor: pointer; transition: background-color 0.15s, transform 0.12s cubic-bezier(0.16, 1, 0.3, 1); } .ds-btn-primary { background: #2bd67b; color: #062a17; } .ds-btn-primary:hover { background: #4ae290; } .ds-btn:active { transform: scale(0.97); } .ds-btn:focus-visible { outline: 3px solid #f5c542; outline-offset: 2px; }"
+    },
+    {
+      "name": "Gold Button",
+      "kind": "button",
+      "refersTo": "button-gold",
+      "description": "Export the standings image; the only gold-filled button.",
+      "html": "<button class=\"ds-btn-gold\">Exportar imagen</button>",
+      "css": ".ds-btn-gold { display: inline-flex; align-items: center; min-height: 48px; padding: 0 18px; border: 0; border-radius: 8px; background: #f5c542; color: #0c1b3a; font: 700 18px/1 'Barlow Condensed', 'Barlow', system-ui, sans-serif; text-transform: uppercase; letter-spacing: 0.05em; cursor: pointer; transition: transform 0.12s cubic-bezier(0.16, 1, 0.3, 1); } .ds-btn-gold:active { transform: scale(0.97); } .ds-btn-gold:focus-visible { outline: 3px solid #f5c542; outline-offset: 2px; }"
+    },
+    {
+      "name": "Quiet Button",
+      "kind": "button",
+      "refersTo": "button-quiet",
+      "description": "In-panel and tool actions on a lifted navy fill.",
+      "html": "<button class=\"ds-btn-quiet\">Ajustar puntos</button>",
+      "css": ".ds-btn-quiet { display: inline-flex; align-items: center; min-height: 48px; padding: 0 18px; border: 0; border-radius: 8px; background: #1a3263; color: #ffffff; font: 700 18px/1 'Barlow Condensed', 'Barlow', system-ui, sans-serif; text-transform: uppercase; letter-spacing: 0.05em; cursor: pointer; transition: background-color 0.15s; } .ds-btn-quiet:hover { background: #22407a; } .ds-btn-quiet:focus-visible { outline: 3px solid #f5c542; outline-offset: 2px; }"
+    },
+    {
+      "name": "Secondary Button",
+      "kind": "button",
+      "refersTo": "button-secondary",
+      "description": "Cancel, back, undo: transparent with a hairline inset.",
+      "html": "<button class=\"ds-btn-secondary\">Cancelar</button>",
+      "css": ".ds-btn-secondary { display: inline-flex; align-items: center; min-height: 48px; padding: 0 18px; border: 0; border-radius: 8px; background: transparent; color: #ffffff; box-shadow: inset 0 0 0 2px rgba(255, 255, 255, 0.16); font: 700 18px/1 'Barlow Condensed', 'Barlow', system-ui, sans-serif; text-transform: uppercase; letter-spacing: 0.05em; cursor: pointer; transition: box-shadow 0.15s; } .ds-btn-secondary:hover { box-shadow: inset 0 0 0 2px #c9d4ea; } .ds-btn-secondary:focus-visible { outline: 3px solid #f5c542; outline-offset: 2px; }"
+    },
+    {
+      "name": "Disabled Button",
+      "kind": "button",
+      "refersTo": "button-disabled",
+      "description": "Disabled filled buttons: panel-lift fill, disabled ink, full opacity.",
+      "html": "<button class=\"ds-btn-disabled\" disabled>Revisar</button>",
+      "css": ".ds-btn-disabled { display: inline-flex; align-items: center; min-height: 48px; padding: 0 18px; border: 0; border-radius: 8px; background: #1a3263; color: #8394b6; opacity: 1; font: 700 18px/1 'Barlow Condensed', 'Barlow', system-ui, sans-serif; text-transform: uppercase; letter-spacing: 0.05em; cursor: not-allowed; }"
+    },
+    {
+      "name": "Field",
+      "kind": "input",
+      "refersTo": "field",
+      "description": "Deep-night well with a hairline border that turns green on focus.",
+      "html": "<input class=\"ds-field\" placeholder=\"Nombre del jugador\" />",
+      "css": ".ds-field { height: 48px; padding: 0 14px; border-radius: 8px; border: 2px solid rgba(255, 255, 255, 0.16); background: #08142b; color: #ffffff; font: 400 16px 'Barlow', system-ui, sans-serif; transition: border-color 0.15s; } .ds-field::placeholder { color: #8394b6; } .ds-field:focus { border-color: #2bd67b; outline: none; }"
+    },
+    {
+      "name": "Tab Bar",
+      "kind": "nav",
+      "refersTo": "tab-bar",
+      "description": "Mobile bottom tabs; the active tab gets a green top rule and green icon.",
+      "html": "<nav class=\"ds-tabs\"><a href=\"#\" aria-current=\"page\"><svg viewBox=\"0 0 24 24\" width=\"22\" height=\"22\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><rect x=\"3\" y=\"3\" width=\"8\" height=\"8\" rx=\"1.5\"/><rect x=\"13\" y=\"3\" width=\"8\" height=\"8\" rx=\"1.5\"/><rect x=\"3\" y=\"13\" width=\"8\" height=\"8\" rx=\"1.5\"/><rect x=\"13\" y=\"13\" width=\"8\" height=\"8\" rx=\"1.5\"/></svg>Ronda</a><a href=\"#\"><svg viewBox=\"0 0 24 24\" width=\"22\" height=\"22\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"M4 6h16M4 12h16M4 18h16\"/><path d=\"M8 4v16\"/></svg>Tabla</a></nav>",
+      "css": ".ds-tabs { display: grid; grid-template-columns: repeat(2, 1fr); height: 64px; background: #08142b; border-top: 1px solid rgba(255, 255, 255, 0.08); } .ds-tabs a { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; color: #9fb0d0; text-decoration: none; font: 700 13px/1 'Barlow Condensed', 'Barlow', system-ui, sans-serif; letter-spacing: 0.08em; text-transform: uppercase; } .ds-tabs a:hover { color: #c9d4ea; } .ds-tabs a[aria-current='page'] { color: #ffffff; box-shadow: inset 0 3px 0 #2bd67b; } .ds-tabs a[aria-current='page'] svg { color: #2bd67b; } .ds-tabs a:focus-visible { outline: 3px solid #f5c542; outline-offset: -3px; }"
+    },
+    {
+      "name": "Fixture Panel",
+      "kind": "card",
+      "refersTo": "fixture-panel",
+      "description": "A table in play: lifted header with live state, hairline-ruled seats, action at the foot.",
+      "html": "<article class=\"ds-fixture\"><div class=\"ds-fixture-hd\">Mesa 1<span class=\"ds-live\">En juego</span></div><div class=\"ds-seat\"><span class=\"n\">1</span><span>Ana</span></div><div class=\"ds-seat\"><span class=\"n\">2</span><span>Bruno</span></div><div class=\"ds-seat\"><span class=\"n\">3</span><span>Carla</span></div></article>",
+      "css": ".ds-fixture { background: #13264d; border-radius: 8px; overflow: hidden; color: #ffffff; font: 400 16px/1.4 'Barlow', system-ui, sans-serif; } .ds-fixture-hd { display: flex; justify-content: space-between; align-items: center; padding: 10px 14px; background: #1a3263; font: 700 18px/1 'Barlow Condensed', 'Barlow', system-ui, sans-serif; text-transform: uppercase; letter-spacing: 0.03em; } .ds-live { display: inline-flex; align-items: center; gap: 6px; color: #2bd67b; font-size: 14px; letter-spacing: 0.08em; } .ds-live::before { content: ''; width: 8px; height: 8px; border-radius: 50%; background: currentColor; } .ds-seat { display: grid; grid-template-columns: 30px 1fr; align-items: center; min-height: 42px; padding: 0 14px; border-top: 1px solid rgba(255, 255, 255, 0.08); } .ds-seat .n { font: 700 18px 'Barlow Condensed', sans-serif; color: #9fb0d0; }"
+    },
+    {
+      "name": "Standings Table",
+      "kind": "custom",
+      "refersTo": "standings-row",
+      "description": "The broadcast table: ruled rows, tabular condensed figures, leader in a gold position chip with gold points.",
+      "html": "<div class=\"ds-standings\"><table><thead><tr><th>#</th><th class=\"l\">Jugador</th><th>Pts</th></tr></thead><tbody><tr class=\"lead\"><td class=\"pos\"><span>1</span></td><td class=\"name\">Ana</td><td class=\"pts\">11</td></tr><tr><td class=\"pos\"><span>2</span></td><td class=\"name\">Bruno</td><td class=\"pts\">9</td></tr><tr><td class=\"pos\"><span>3</span></td><td class=\"name\">Carla</td><td class=\"pts\">7</td></tr></tbody></table></div>",
+      "css": ".ds-standings { background: #13264d; border-radius: 8px; overflow: hidden; color: #ffffff; font-variant-numeric: tabular-nums; } .ds-standings table { width: 100%; border-collapse: collapse; } .ds-standings th { font: 700 13px/1 'Barlow Condensed', sans-serif; letter-spacing: 0.1em; text-transform: uppercase; color: #9fb0d0; text-align: right; padding: 12px 10px 10px; background: #1a3263; } .ds-standings th.l { text-align: left; } .ds-standings td { height: 44px; padding: 0 10px; text-align: right; border-top: 1px solid rgba(255, 255, 255, 0.08); font: 700 18px 'Barlow Condensed', sans-serif; color: #c9d4ea; } .ds-standings td.pos { width: 44px; text-align: center; color: #ffffff; position: relative; padding: 0 6px; } .ds-standings td.pos span { position: relative; z-index: 1; } .ds-standings td.name { text-align: left; font: 400 16px 'Barlow', system-ui, sans-serif; color: #ffffff; } .ds-standings td.pts { color: #ffffff; font-size: 21px; width: 56px; padding-right: 14px; } .ds-standings tr.lead td.pos { color: #0c1b3a; } .ds-standings tr.lead td.pos::before { content: ''; position: absolute; inset: 8px 6px; border-radius: 6px; background: #f5c542; } .ds-standings tr.lead td.name { font-weight: 700; } .ds-standings tr.lead td.pts { color: #f5c542; }"
+    },
+    {
+      "name": "Sheet Header",
+      "kind": "custom",
+      "refersTo": "sheet",
+      "description": "Bottom sheet header closed by the green broadcast rule.",
+      "html": "<div class=\"ds-sheet\"><div class=\"ds-sheet-hd\"><h2>Mesa 2</h2></div><div class=\"ds-sheet-body\">Toca a los jugadores en el orden en que terminaron.</div></div>",
+      "css": ".ds-sheet { background: #13264d; color: #ffffff; border-radius: 14px 14px 0 0; overflow: hidden; box-shadow: 0 -12px 40px rgba(0, 0, 0, 0.45); max-width: 560px; } .ds-sheet-hd { padding: 18px 16px 14px 20px; background: #1a3263; border-bottom: 3px solid #2bd67b; } .ds-sheet-hd h2 { margin: 0; font: 700 26px/1 'Barlow Condensed', sans-serif; text-transform: uppercase; } .ds-sheet-body { padding: 16px 20px; color: #c9d4ea; font: 400 16px/1.4 'Barlow', system-ui, sans-serif; }"
+    },
+    {
+      "name": "Day-Type Selector",
+      "kind": "chip",
+      "refersTo": "segment-option",
+      "description": "Two radio cards; checked gets a green inset ring and green name, disabled goes to disabled ink.",
+      "html": "<div class=\"ds-seg\" role=\"radiogroup\"><button role=\"radio\" aria-checked=\"true\"><strong>Día de liga</strong><span>Suma a la tabla general</span></button><button role=\"radio\" aria-checked=\"false\"><strong>Día casual</strong><span>Tabla propia del día</span></button></div>",
+      "css": ".ds-seg { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; } .ds-seg button { display: grid; gap: 4px; text-align: left; min-height: 64px; padding: 12px 14px; border: 0; border-radius: 8px; background: #13264d; color: #ffffff; box-shadow: inset 0 0 0 2px rgba(255, 255, 255, 0.08); cursor: pointer; transition: box-shadow 0.15s, background-color 0.15s; } .ds-seg strong { font: 700 18px/1 'Barlow Condensed', 'Barlow', system-ui, sans-serif; text-transform: uppercase; letter-spacing: 0.04em; } .ds-seg span { color: #9fb0d0; font: 400 14px 'Barlow', system-ui, sans-serif; } .ds-seg button:hover { box-shadow: inset 0 0 0 2px rgba(255, 255, 255, 0.16); } .ds-seg button[aria-checked='true'] { background: #1a3263; box-shadow: inset 0 0 0 2px #2bd67b; } .ds-seg button[aria-checked='true'] strong { color: #2bd67b; } .ds-seg button:disabled, .ds-seg button:disabled strong { color: #8394b6; cursor: not-allowed; } .ds-seg button:focus-visible { outline: 3px solid #f5c542; outline-offset: 2px; border-radius: 4px; }"
+    },
+    {
+      "name": "Stepper",
+      "kind": "input",
+      "refersTo": "stepper-button",
+      "description": "Quiet minus and plus buttons (SVG icons) around a condensed numeral well.",
+      "html": "<div class=\"ds-stepper\"><button aria-label=\"Una fecha menos\"><svg viewBox=\"0 0 24 24\" width=\"22\" height=\"22\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"M5 12h14\"/></svg></button><input value=\"8\" inputmode=\"numeric\" /><button aria-label=\"Una fecha más\"><svg viewBox=\"0 0 24 24\" width=\"22\" height=\"22\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"M12 5v14M5 12h14\"/></svg></button></div>",
+      "css": ".ds-stepper { display: grid; grid-template-columns: 56px 1fr 56px; gap: 8px; max-width: 280px; } .ds-stepper button { display: grid; place-items: center; min-height: 52px; border: 0; border-radius: 8px; background: #1a3263; color: #ffffff; cursor: pointer; transition: background-color 0.15s, transform 0.12s cubic-bezier(0.16, 1, 0.3, 1); } .ds-stepper button:hover { background: #22407a; } .ds-stepper button:active { transform: scale(0.97); } .ds-stepper button:focus-visible { outline: 3px solid #f5c542; outline-offset: 2px; } .ds-stepper input { min-width: 0; height: 52px; text-align: center; border-radius: 8px; border: 2px solid rgba(255, 255, 255, 0.16); background: #08142b; color: #ffffff; font: 700 26px 'Barlow Condensed', sans-serif; } .ds-stepper input:focus { border-color: #2bd67b; outline: none; }"
+    },
+    {
+      "name": "Champion Banner",
+      "kind": "custom",
+      "refersTo": "champion-banner",
+      "description": "Trophy-gold block naming the league champion once the league is finished.",
+      "html": "<div class=\"ds-champ\"><svg viewBox=\"0 0 24 24\" width=\"34\" height=\"34\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"M8 4h8v5a4 4 0 0 1-8 0z\"/><path d=\"M8 6H5a3 3 0 0 0 3 4M16 6h3a3 3 0 0 1-3 4\"/><path d=\"M12 13v4M8.5 20h7M10 17h4v3h-4z\"/></svg><p>Ana</p></div>",
+      "css": ".ds-champ { display: grid; grid-template-columns: 40px 1fr; align-items: center; gap: 12px; padding: 16px; border-radius: 8px; background: #f5c542; color: #0c1b3a; } .ds-champ p { margin: 0; font: 700 26px/1.1 'Barlow Condensed', sans-serif; text-transform: uppercase; overflow-wrap: anywhere; }"
+    }
+  ],
+  "narrative": {
+    "northStar": "Tabla de la jornada",
+    "overview": "Every Commander date is a football matchday. The tables are fixtures, the standings are the broadcast table, and the exported image is the graphic that goes out after the final whistle. The whole interface lives on a night-navy broadcast ground, with lifted navy panels and a single green rule under every header, like a lower-third on a sports channel.\n\nThe system is dense and legible at arm's length: heavy condensed uppercase for numbers, headings and controls; a plain humanist sans for player names and sentences. Figures are always tabular so columns of points line up. Colour is signal, not decoration: green means live or go, gold means first place or a sealed record, red means a drop or a destructive warning.\n\nIt refuses the category default of white cards, a blue button and a plain ranked list. It is dark by nature (`color-scheme: dark`), mobile-first for the organizer standing at the table, and holds on a laptop with a top bar instead of bottom tabs.",
+    "keyCharacteristics": [
+      "Night-navy ground with three stepped navy panels for depth; no light theme.",
+      "Barlow Condensed 700 uppercase for every number, heading, tab and button; Barlow for names and body.",
+      "A 3px pitch-green rule under the header band and under every sheet header.",
+      "Square-ruled table rows separated by 1px hairlines, tabular figures throughout.",
+      "One primary action always one step away: pinned above the tabs on mobile, inside the panel on desktop.",
+      "One authored motion: standings rows slide to their new rank."
+    ],
+    "rules": [
+      {
+        "name": "The One Meaning Rule",
+        "body": "Green is live or go, gold is first or sealed, red is a drop or a danger. A colour never borrows another's meaning, and none of them is used as plain decoration.",
+        "section": "colors"
+      },
+      {
+        "name": "The Ink-On-Signal Rule",
+        "body": "Text on green is `green-ink`; text on gold is `ground`; text on red is `red-ink`. White never sits on a signal fill.",
+        "section": "colors"
+      },
+      {
+        "name": "The Condensed-Numbers Rule",
+        "body": "Every figure the players compare (position, points, tables played, wins, deltas) is set in Barlow Condensed 700 with tabular numerals. Names are never condensed.",
+        "section": "typography"
+      },
+      {
+        "name": "The Uppercase-Controls Rule",
+        "body": "Headings, labels, tabs and buttons are uppercase condensed; sentences and names are sentence case in Barlow.",
+        "section": "typography"
+      },
+      {
+        "name": "The Tonal-Step Rule",
+        "body": "To lift a surface, move it one navy step lighter. A drop shadow is reserved for something that floats above the page.",
+        "section": "elevation"
+      }
+    ],
+    "dos": [
+      "Do set every compared figure in Barlow Condensed 700 with tabular numerals.",
+      "Do close header bands and sheet headers with the 3px pitch-green rule.",
+      "Do mark the leader with a filled trophy-gold position chip carrying a navy numeral, plus gold points and a bold name.",
+      "Do lift surfaces by stepping one navy tone lighter (ground, panel, panel-2, panel-3).",
+      "Do keep exactly one green primary action visible per state; on mobile pin it in the dock above the tabs.",
+      "Do show disabled filled buttons as panel-lift with disabled ink.",
+      "Do mark a selected option with a 2px green inset ring and a green label, never with a filled green card.",
+      "Do use the 3px gold focus ring with a 2px offset on every interactive element.",
+      "Do keep the exported image in the same palette, type and row structure as the in-app table."
+    ],
+    "donts": [
+      "Don't use white cards, a blue primary button or a plain unruled ranking list.",
+      "Don't put white text on green or gold; use `green-ink` on green and `ground` on gold.",
+      "Don't use red as a button fill or for anything other than a drop, a negative value or a danger warning.",
+      "Don't mark the leader with a side bar, stripe or row tint; the chip and gold points carry first place.",
+      "Don't dim disabled buttons with opacity.",
+      "Don't add drop shadows to panels; shadows belong only to the sheet and the toast.",
+      "Don't set player names in the condensed face or in uppercase."
+    ]
+  }
+}

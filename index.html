@@ -1,0 +1,23 @@
+<!doctype html>
+<html lang="es">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="theme-color" content="#0c1b3a" />
+    <meta name="description" content="Liga de Commander: mesas, resultados sellados, tabla de posiciones e imagen para compartir." />
+    <title>Liga Commander</title>
+    <link rel="icon" href="./favicon.svg" type="image/svg+xml" />
+    <link rel="stylesheet" href="./src/styles.css" />
+  </head>
+  <body>
+    <a class="skip" href="#main">Saltar al contenido</a>
+    <div id="demo-bar" hidden></div>
+    <header class="top" id="top"></header>
+    <main id="main" tabindex="-1"></main>
+    <div class="dock" id="dock"></div>
+    <nav class="tabs" id="tabs" aria-label="Secciones"></nav>
+    <dialog id="sheet" class="sheet" aria-labelledby="sheet-title"></dialog>
+    <div class="toast" id="toast" role="status" aria-live="polite"></div>
+    <script type="module" src="./src/main.js"></script>
+  </body>
+</html>
