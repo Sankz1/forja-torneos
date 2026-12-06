@@ -33,7 +33,7 @@ A companion to Forja, built for Commander's multiplayer pods of 3 to 4 (not 1v1 
 
 ## Capabilities and Constraints
 
-- **League setup:** before registering players, the organizer sets how many league dates the league has (1-99). It can be extended later, never reduced. The league ends when that many league dates are closed; the leader is crowned champion.
+- **League setup:** before registering players, the organizer names the league (optional, up to 40 characters; default "Liga N") and sets how many league dates it has (1-99). The name shows in the table and as the exported image title. It can be extended later, never reduced. The league ends when that many league dates are closed; the leader is crowned champion.
 - **Day types:** each day is opened as a **league day** (counts toward the league and uses one date) or a **casual day** (points count only for that day's own table and image; does not use a league date). The organizer toggles per day. Other modes (unlimited league, one-day tournament, seasons): not wanted for now.
 - **Leaving a day:** from an open day the organizer can **pause** it (it stays open with its tables; a league date and a casual day can be open at the same time) or **close it now** (sealed tables count; unsealed tables of the round in progress are discarded and noted in the history).
 - **Cancelling or deleting a league:** an active league can be **archived** (cancelled with a reason, no champion, table and history stay visible; a new league can then start from 0 points) or **deleted**. A finished or cancelled league can also be deleted. Deleting needs typing BORRAR and removes the league's documents from the cloud (players are kept). Replaced casual days are also removed from storage automatically.

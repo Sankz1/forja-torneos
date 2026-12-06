@@ -226,3 +226,14 @@ test('prunable: hidden league entries, delete markers and replaced casual days',
   assert.equal(st.dates.length, 1);
   assert.ok(st.open.casual);
 });
+
+test('createLeague stores an optional custom name', () => {
+  const log = [];
+  const push = (e) => log.push({ ...e, seq: log.length + 1, at: new Date(2026, 0, log.length + 1).toISOString() });
+  push(createLeague(replay(log), 4, '  Liga   Commander 2da edición '));
+  assert.equal(replay(log).activeLeague.name, 'Liga Commander 2da edición');
+  assert.throws(() => createLeague(replay([]), 4, 'x'.repeat(41)), /40/);
+  const plain = createLeague(replay([]), 4, '   ');
+  assert.equal(plain.name, undefined);
+  assert.equal(replay([{ ...plain, seq: 1, at: '2026-01-01' }]).activeLeague.name, null);
+});

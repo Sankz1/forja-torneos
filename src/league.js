@@ -107,7 +107,7 @@ function replayCore(log) {
 
   const active = () => st.leagues.find((l) => l.status === 'active') ?? null;
   const newLeague = (id, dates, e) => {
-    const l = { id, n: st.leagues.length + 1, dates, status: 'active', dateIds: [], played: 0, seq: e.seq, at: e.at };
+    const l = { id, n: st.leagues.length + 1, name: e.name ?? null, dates, status: 'active', dateIds: [], played: 0, seq: e.seq, at: e.at };
     st.leagues.push(l);
     leagueById.set(id, l);
     return l;
@@ -382,10 +382,14 @@ function checkDates(dates) {
 
 // ——— Comandos ———
 
-export function createLeague(st, dates) {
+export function createLeague(st, dates, name = '') {
   checkDates(dates);
   if (st.activeLeague) throw new Error('Ya hay una liga activa. Termínala o cancélala antes de crear otra.');
-  return { type: 'league-create', leagueId: nextId('l', st.leagues.length + 1), dates };
+  const clean = normalize(String(name ?? ''));
+  if (clean.length > 40) throw new Error('El nombre de la liga puede tener hasta 40 caracteres.');
+  const entry = { type: 'league-create', leagueId: nextId('l', st.leagues.length + 1), dates };
+  if (clean) entry.name = clean;
+  return entry;
 }
 
 export function extendLeague(st, leagueId, dates) {

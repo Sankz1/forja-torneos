@@ -74,7 +74,7 @@ function dateTitle(d) {
 }
 
 function leagueName(l) {
-  return `Liga ${l.n}`;
+  return l.name || `Liga ${l.n}`;
 }
 
 function leagueDatesText(l = st.leagueById.get(st.league.id)) {
@@ -383,7 +383,10 @@ function newLeagueScreen(main, last) {
       <div class="row" style="margin-top:12px"><button class="btn secondary" data-act="delete-league" data-league="${last.id}">${icon.close()}Borrar esta liga</button></div>
     </section>` : ''}
     <section class="empty">
-      <h2>¿Cuántas fechas se juegan?</h2>
+      <h2>Nombre de la liga</h2>
+      <p>Aparece en la tabla y en la imagen. Si lo dejas vacío, se llama Liga ${st.leagues.length + 1}.</p>
+      <div style="max-width:420px"><input id="league-name" class="field wide" maxlength="40" autocomplete="off" placeholder="Ej. Liga Commander 2da edición" value="${esc(app.setupName ?? '')}"></div>
+      <h2 style="margin-top:28px">¿Cuántas fechas se juegan?</h2>
       <p>Se puede ampliar después, no recortar.</p>
       <div style="max-width:280px">${stepper('league-dates', app.setupDates, 'fecha')}</div>
       ${restoreRow()}
@@ -1310,14 +1313,32 @@ function exportSheet() {
   });
 }
 
+function splitTitle(name) {
+  const words = name.split(' ');
+  if (name.length <= 16 || words.length < 2) return [name, undefined];
+  let best = 1;
+  let gap = Infinity;
+  for (let i = 1; i < words.length; i++) {
+    const d = Math.abs(words.slice(0, i).join(' ').length - words.slice(i).join(' ').length);
+    if (d < gap) { gap = d; best = i; }
+  }
+  return [words.slice(0, best).join(' '), words.slice(best).join(' ')];
+}
+
 async function exportImage(target, list, podium, footer) {
   let title = 'Liga Commander';
   let edition;
   let info;
   if (target.kind === 'liga') {
     const l = target.league;
-    edition = l.status === 'finished' ? `${leagueName(l)} · final` : l.status === 'cancelled' ? `${leagueName(l)} · cancelada` : leagueName(l);
-    info = [scopeLabel(target.lastDate), leagueDatesText(l)].filter(Boolean).join(' · ');
+    const state = l.status === 'finished' ? 'Tabla final' : l.status === 'cancelled' ? 'Cancelada' : null;
+    if (l.name) {
+      // Nombre propio: va en el título, partido en dos líneas si es largo.
+      [title, edition] = splitTitle(l.name);
+    } else {
+      edition = leagueName(l);
+    }
+    info = [state, scopeLabel(target.lastDate), leagueDatesText(l)].filter(Boolean).join(' · ');
   } else {
     edition = 'Día casual';
   }
@@ -1388,8 +1409,9 @@ document.addEventListener('click', async (ev) => {
   else if (act === 'backup') downloadBackup();
   else if (act === 'create-league') {
     const v = Number(String($('#league-dates').value).trim());
-    const entry = attempt(() => createLeague(st, v));
-    if (entry) { app.tablaLeague = null; await commit(entry, `Liga de ${plural(v, 'fecha', 'fechas')} creada.`); }
+    const name = $('#league-name')?.value ?? '';
+    const entry = attempt(() => createLeague(st, v, name));
+    if (entry) { app.tablaLeague = null; app.setupName = ''; await commit(entry, `${entry.name ?? 'Liga'} creada con ${plural(v, 'fecha', 'fechas')}.`); }
   } else if (act === 'open-date') {
     const entries = attempt(() => openDate(st, [...app.picked], Math.random, app.ctx));
     if (entries) { app.pickedFor = null; await commit(entries, 'Ronda 1 lista.'); }
@@ -1409,6 +1431,7 @@ document.addEventListener('input', (ev) => {
     app.keepNameFocus = true;
     if (app.nameError) { app.nameError = ''; document.querySelector('.add-err').textContent = ''; }
   }
+  if (ev.target.id === 'league-name') app.setupName = ev.target.value;
 });
 document.addEventListener('focusout', (ev) => {
   // Si el usuario sale del campo a propósito, no se le devuelve el foco.
