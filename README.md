@@ -12,7 +12,15 @@ App web para llevar una liga de Commander desde un solo dispositivo: jugadores, 
 - Cada día se abre como **día de liga** (suma a la liga) o **día casual** (tabla propia del día, no gasta fechas).
 - Ronda 1 de la primera fecha de liga: sorteo. Ronda 1 de las fechas siguientes: por la tabla de la liga.
 - Empate en un corte: mesas ganadas y luego sorteo; quien pierde encabeza la mesa siguiente. Los jugadores nuevos van a las últimas mesas.
-- El menú **Liga | Casual** de arriba cambia toda la app entre la liga y los días casuales.
+- El menú **Liga | Casual | 2vs2** de arriba cambia toda la app entre la liga, los días casuales y la liga 2vs2.
+
+### 2vs2
+
+- Modo aparte, con su propia liga (varias fechas), tabla e historial. Puede estar activa a la vez que la liga normal.
+- Mesas de dos parejas. Si sobran 2 jugadores, juegan un 1vs1; si sobra 1, descansa (con 3 sobrantes: un 1vs1 y uno descansa). El descanso rota: descansa quien menos ha descansado en el día, y suma 0.
+- Las parejas se sortean en cada mesa, en cada ronda.
+- Ronda 1 de cada fecha: sorteo. Rondas siguientes: los ganadores de la ronda anterior juntos (según qué mesa terminó antes), luego los demás, luego quien descansó.
+- Puntos individuales: cada jugador de la pareja ganadora suma 4; cada uno de la perdedora, 2. Empate: 2 a todos. El 1vs1 da lo mismo.
 - **Salir de un día:** pausarlo (queda abierto y se retoma después; puede haber una fecha de liga y un día casual abiertos a la vez) o cerrarlo ya (las mesas sin sellar se descartan y quedan anotadas).
 - **Cancelar la liga:** archivarla (sin campeón, con su historial) y empezar otra desde 0, o borrarla del dispositivo escribiendo BORRAR.
 

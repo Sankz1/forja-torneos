@@ -6,7 +6,57 @@
 export const POINTS = [4, 3, 2, 1];
 export const MIN_TABLE = 3;
 export const MAX_TABLE = 4;
-export const KINDS = { liga: 'Día de liga', casual: 'Día casual' };
+export const KINDS = { liga: 'Día de liga', casual: 'Día casual', '2v2': 'Fecha 2vs2' };
+
+// ——— 2vs2 ———
+// Mesas de dos parejas (o un 1vs1 con los que sobran). Puntos individuales:
+// cada jugador de la pareja ganadora suma 4, cada uno de la perdedora 2;
+// un empate da 2 a todos. Quien descansa suma 0.
+export const TEAM_POINTS = { win: 4, lose: 2, draw: 2 };
+export const MIN_TEAMS = 4;
+
+/** Formato de una liga: 'ffa' (Commander de 3-4) o '2v2'. */
+const formatOf = (kind) => (kind === '2v2' ? '2v2' : 'ffa');
+
+/** Parejas de una mesa 2vs2 (o 1vs1): primera mitad contra segunda mitad. */
+export function teamsOf(seats) {
+  const half = seats.length / 2;
+  return [seats.slice(0, half), seats.slice(half)];
+}
+
+/** Ganadores de un resultado sellado (FFA: el 1.º; 2vs2: la pareja ganadora). */
+function winnersOf(t) {
+  if (t.result.winner === undefined) return [t.result.order[0]];
+  return t.result.winner === null ? [] : teamsOf(t.seats)[t.result.winner];
+}
+
+/** Plan de mesas 2vs2 para n jugadores. */
+export function teamPlan(n) {
+  if (!Number.isInteger(n) || n < MIN_TEAMS) throw new Error(`En 2vs2 se necesitan al menos ${MIN_TEAMS} jugadores.`);
+  const r = n % 4;
+  return { teams: Math.floor(n / 4), duel: r >= 2, rest: r % 2 };
+}
+
+/**
+ * Sienta una ronda 2vs2 en el orden dado: si sobra uno, descansa quien menos
+ * ha descansado en el día (entre ellos, el último del orden). Luego mesas de 4
+ * desde arriba, cada una partida al azar en dos parejas, y un 1vs1 al final
+ * si sobran dos.
+ */
+export function seatTeams(orderedIds, rng = Math.random, restCount = new Map()) {
+  const plan = teamPlan(orderedIds.length);
+  let list = [...orderedIds];
+  const rest = [];
+  if (plan.rest) {
+    const min = Math.min(...list.map((id) => restCount.get(id) ?? 0));
+    const k = list.findLastIndex((id) => (restCount.get(id) ?? 0) === min);
+    rest.push(...list.splice(k, 1));
+  }
+  const tables = [];
+  for (let i = 0; i < plan.teams; i++) tables.push(shuffle(list.slice(i * 4, i * 4 + 4), rng));
+  if (plan.duel) tables.push(shuffle(list.slice(plan.teams * 4), rng));
+  return { tables, rest };
+}
 
 /** Tamaños de mesa para n jugadores: prioriza mesas de 4 y completa con 3. */
 export function tableSizes(n) {
@@ -96,7 +146,7 @@ export function replay(log) {
 function replayCore(log) {
   const st = {
     entries: log, players: [], dates: [], adjustments: [], leagues: [],
-    open: { liga: null, casual: null }, activeLeague: null,
+    open: { liga: null, casual: null, '2v2': null }, activeLeague: null, active2v2: null,
   };
   const byId = new Map();
   const nameKeys = new Set();
@@ -105,9 +155,10 @@ function replayCore(log) {
   const entryLeague = new Map(); // seq -> leagueId
   const applied = new Set();     // seq de entradas que sí cuentan
 
-  const active = () => st.leagues.find((l) => l.status === 'active') ?? null;
-  const newLeague = (id, dates, e) => {
-    const l = { id, n: st.leagues.length + 1, name: e.name ?? null, dates, status: 'active', dateIds: [], played: 0, seq: e.seq, at: e.at };
+  const active = (format = 'ffa') => st.leagues.find((l) => l.status === 'active' && l.format === format) ?? null;
+  const newLeague = (id, dates, e, format = 'ffa') => {
+    const n = st.leagues.filter((l) => l.format === format).length + 1;
+    const l = { id, n, format, name: e.name ?? null, dates, status: 'active', dateIds: [], played: 0, seq: e.seq, at: e.at };
     st.leagues.push(l);
     leagueById.set(id, l);
     return l;
@@ -130,11 +181,13 @@ function replayCore(log) {
         entryLeague.set(e.seq, l.id);
         return true;
       }
-      case 'league-create':
-        if (active() || leagueById.has(e.leagueId)) return false;
-        newLeague(e.leagueId, e.dates, e);
+      case 'league-create': {
+        const format = e.format === '2v2' ? '2v2' : 'ffa';
+        if (active(format) || leagueById.has(e.leagueId)) return false;
+        newLeague(e.leagueId, e.dates, e, format);
         entryLeague.set(e.seq, e.leagueId);
         return true;
+      }
       case 'league-extend': {
         const l = leagueById.get(e.leagueId);
         if (!l || l.status !== 'active' || (l.dates != null && e.dates <= l.dates)) return false;
@@ -149,13 +202,14 @@ function replayCore(log) {
         l.status = 'cancelled';
         l.cancelReason = e.reason;
         l.cancelledAt = e.at;
-        const d = st.open.liga;
+        const slot = l.format === '2v2' ? '2v2' : 'liga';
+        const d = st.open[slot];
         if (d && d.leagueId === l.id) {
           const last = d.rounds[d.rounds.length - 1];
           d.closed = true;
           d.cancelled = true;
           d.discarded = last ? last.tables.filter((t) => !t.result).map((t) => t.n) : [];
-          st.open.liga = null;
+          st.open[slot] = null;
         }
         entryLeague.set(e.seq, l.id);
         return true;
@@ -186,12 +240,19 @@ function replayCore(log) {
         return true;
       }
       case 'date-open': {
-        const kind = e.kind === 'casual' ? 'casual' : 'liga';
+        const kind = e.kind === 'casual' || e.kind === '2v2' ? e.kind : 'liga';
         if (st.open[kind] || dateById.has(e.dateId)) return false;
         const d = { id: e.dateId, n: e.n, kind, attendees: e.attendees.filter((id) => byId.has(id)), rounds: [], closed: false, discarded: [], seq: e.seq, at: e.at };
-        if (kind === 'liga') {
+        if (kind === '2v2') {
+          const l = e.leagueId && leagueById.get(e.leagueId);
+          if (!l || l.status !== 'active' || l.format !== '2v2') return false;
+          d.leagueId = l.id;
+          l.dateIds.push(d.id);
+          d.leagueN = l.dateIds.length;
+          entryLeague.set(e.seq, l.id);
+        } else if (kind === 'liga') {
           const l = (e.leagueId && leagueById.get(e.leagueId)) || active() || (st.leagues.length ? null : newLeague('l1', null, e));
-          if (!l || l.status !== 'active') return false;
+          if (!l || l.status !== 'active' || l.format !== 'ffa') return false;
           d.leagueId = l.id;
           l.dateIds.push(d.id);
           d.leagueN = l.dateIds.length;
@@ -212,6 +273,7 @@ function replayCore(log) {
           seq: e.seq,
           at: e.at,
           tables: e.tables.map((seats, i) => ({ n: i + 1, seats, result: null })),
+          rest: d.kind === '2v2' ? (e.rest ?? []) : [],
         });
         if (d.leagueId) entryLeague.set(e.seq, d.leagueId);
         return true;
@@ -220,8 +282,13 @@ function replayCore(log) {
         const d = openDateOf(e.dateId);
         const t = d?.rounds[e.round - 1]?.tables[e.table - 1];
         if (!t || t.result || e.round !== d.rounds.length) return false;
-        if (e.order.length !== t.seats.length || !e.order.every((id) => t.seats.includes(id))) return false;
-        t.result = { order: e.order, points: e.points, seq: e.seq, at: e.at };
+        if (d.kind === '2v2') {
+          if (e.winner !== 0 && e.winner !== 1 && e.winner !== null) return false;
+          t.result = { winner: e.winner, points: e.points, seq: e.seq, at: e.at };
+        } else {
+          if (e.order.length !== t.seats.length || !e.order.every((id) => t.seats.includes(id))) return false;
+          t.result = { order: e.order, points: e.points, seq: e.seq, at: e.at };
+        }
         if (d.leagueId) entryLeague.set(e.seq, d.leagueId);
         return true;
       }
@@ -261,12 +328,13 @@ function replayCore(log) {
   }
 
   st.activeLeague = active();
-  const current = st.activeLeague ?? st.leagues.at(-1) ?? null;
+  st.active2v2 = active('2v2');
+  const current = st.activeLeague ?? st.leagues.filter((l) => l.format === 'ffa').at(-1) ?? null;
   // Vista de la liga actual (activa, o la última si no hay activa).
   st.league = current
     ? { id: current.id, n: current.n, dates: current.dates, played: current.played, status: current.status, finished: current.status === 'finished', cancelled: current.status === 'cancelled' }
     : { id: null, n: 0, dates: null, played: 0, status: 'none', finished: false, cancelled: false };
-  st.currentDate = st.open.liga ?? st.open.casual;
+  st.currentDate = st.open.liga ?? st.open.casual ?? st.open['2v2'];
   st.lastCasual = st.dates.filter((d) => d.kind === 'casual').at(-1) ?? null;
   st.playerById = byId;
   st.dateById = dateById;
@@ -292,13 +360,14 @@ function allRows(st, sc) {
       for (const t of r.tables) {
         for (const id of t.seats) if (rows.has(id)) rows.get(id).member = true;
         if (!t.result) continue;
-        t.result.order.forEach((id, pos) => {
+        const winners = winnersOf(t);
+        for (const id of t.seats) {
           const row = rows.get(id);
-          if (!row) return;
-          row.points += t.result.points[id];
+          if (!row) continue;
+          row.points += t.result.points[id] ?? 0;
           row.played += 1;
-          if (pos === 0) row.wins += 1;
-        });
+          if (winners.includes(id)) row.wins += 1;
+        }
       }
     }
   }
@@ -382,12 +451,14 @@ function checkDates(dates) {
 
 // ——— Comandos ———
 
-export function createLeague(st, dates, name = '') {
+export function createLeague(st, dates, name = '', format = 'ffa') {
   checkDates(dates);
-  if (st.activeLeague) throw new Error('Ya hay una liga activa. Termínala o cancélala antes de crear otra.');
+  if (format !== 'ffa' && format !== '2v2') throw new Error('Formato de liga desconocido.');
+  if (format === '2v2' ? st.active2v2 : st.activeLeague) throw new Error(`Ya hay una liga${format === '2v2' ? ' 2vs2' : ''} activa. Termínala o cancélala antes de crear otra.`);
   const clean = normalize(String(name ?? ''));
   if (clean.length > 40) throw new Error('El nombre de la liga puede tener hasta 40 caracteres.');
   const entry = { type: 'league-create', leagueId: nextId('l', st.leagues.length + 1), dates };
+  if (format === '2v2') entry.format = '2v2';
   if (clean) entry.name = clean;
   return entry;
 }
@@ -449,7 +520,7 @@ export function prunable(log) {
   const keptCasual = new Set([st.lastCasual?.id, st.open.casual?.id].filter(Boolean));
   for (const p of st.players) {
     if (!p.removed) continue;
-    const played = st.dates.some((d) => (d.kind === 'liga' || keptCasual.has(d.id)) && (d.attendees.includes(p.id) || d.rounds.some((r) => r.tables.some((t) => t.seats.includes(p.id)))))
+    const played = st.dates.some((d) => (d.kind !== 'casual' || keptCasual.has(d.id)) && (d.attendees.includes(p.id) || d.rounds.some((r) => r.tables.some((t) => t.seats.includes(p.id)))))
       || st.adjustments.some((a) => a.playerId === p.id);
     if (!played) for (const e of kept) if (e.playerId === p.id && e.type.startsWith('player-')) out.add(e.seq);
   }
@@ -485,7 +556,7 @@ export function hasPlayed(st, playerId) {
 export function removePlayer(st, playerId) {
   const p = st.playerById.get(playerId);
   if (!p || p.removed) throw new Error('Jugador desconocido.');
-  for (const d of [st.open.liga, st.open.casual]) {
+  for (const d of Object.values(st.open)) {
     const r = d?.rounds.at(-1);
     if (r?.tables.some((t) => !t.result && t.seats.includes(playerId))) throw new Error(`${p.name} está sentado en una mesa en juego.`);
   }
@@ -493,13 +564,30 @@ export function removePlayer(st, playerId) {
 }
 
 export function openDate(st, attendeeIds, rng = Math.random, kind = 'liga') {
-  if (kind !== 'liga' && kind !== 'casual') throw new Error('Tipo de día desconocido.');
+  if (!(kind in KINDS)) throw new Error('Tipo de día desconocido.');
   if (kind === 'liga' && st.open.liga) throw new Error('Ya hay una fecha de liga abierta. Ciérrala antes de abrir otra.');
   if (kind === 'casual' && st.open.casual) throw new Error('Ya hay un día casual abierto. Ciérralo antes de abrir otro.');
+  if (kind === '2v2' && st.open['2v2']) throw new Error('Ya hay una fecha 2vs2 abierta. Ciérrala antes de abrir otra.');
   const ids = [...new Set(attendeeIds)];
   for (const id of ids) {
     if (!st.playerById.has(id)) throw new Error('Jugador desconocido.');
     if (st.playerById.get(id).removed) throw new Error(`${st.playerById.get(id).name} fue eliminado.`);
+  }
+  if (kind === '2v2') {
+    const league = st.active2v2;
+    if (!league) {
+      const last = st.leagues.filter((l) => l.format === '2v2').at(-1);
+      if (last?.status === 'finished') throw new Error(`La liga 2vs2 ya terminó: se jugaron sus ${last.dates} fechas.`);
+      throw new Error('No hay una liga 2vs2 activa. Crea una para jugar fechas 2vs2.');
+    }
+    // Ronda 1 de cada fecha 2vs2: siempre sorteo.
+    const { tables, rest } = seatTeams(shuffle(ids, rng), rng);
+    const n = st.dates.length + 1;
+    const dateId = nextId('d', n);
+    return [
+      { type: 'date-open', dateId, n, kind, leagueId: league.id, attendees: ids },
+      { type: 'round-seat', dateId, round: 1, tables, rest },
+    ];
   }
   let league = null;
   if (kind === 'liga') {
@@ -532,6 +620,7 @@ export function recordResult(st, dateId, roundN, tableN, order) {
   const table = round.tables[tableN - 1];
   if (!table) throw new Error('La mesa no existe.');
   if (table.result) throw new Error(`La mesa ${tableN} ya está registrada y no se puede cambiar.`);
+  if (d.kind === '2v2') throw new Error('En 2vs2 se registra qué pareja ganó o si hubo empate.');
   const same = order.length === table.seats.length
     && new Set(order).size === order.length
     && order.every((id) => table.seats.includes(id));
@@ -540,11 +629,40 @@ export function recordResult(st, dateId, roundN, tableN, order) {
   return { type: 'result', dateId, round: roundN, table: tableN, order: [...order], points };
 }
 
+/**
+ * Resultado de una mesa 2vs2 (o 1vs1): `winner` es 0 (primera pareja),
+ * 1 (segunda) o null (empate).
+ */
+export function recordTeamResult(st, dateId, roundN, tableN, winner) {
+  const d = requireOpenDate(st, dateId);
+  if (d.kind !== '2v2') throw new Error('Esta fecha no es 2vs2.');
+  const round = d.rounds[roundN - 1];
+  if (!round) throw new Error('La ronda no existe.');
+  if (roundN !== d.rounds.length) throw new Error('Solo se registra la ronda en curso.');
+  const table = round.tables[tableN - 1];
+  if (!table) throw new Error('La mesa no existe.');
+  if (table.result) throw new Error(`La mesa ${tableN} ya está registrada y no se puede cambiar.`);
+  if (winner !== 0 && winner !== 1 && winner !== null) throw new Error('Elige la pareja ganadora o empate.');
+  const teams = teamsOf(table.seats);
+  const points = {};
+  teams.forEach((team, k) => {
+    const p = winner === null ? TEAM_POINTS.draw : winner === k ? TEAM_POINTS.win : TEAM_POINTS.lose;
+    for (const id of team) points[id] = p;
+  });
+  return { type: 'result', dateId, round: roundN, table: tableN, winner, points };
+}
+
 export function nextRound(st, dateId, attendeeIds, rng = Math.random) {
   const d = requireOpenDate(st, dateId);
   const last = d.rounds[d.rounds.length - 1];
   if (pendingTables(last).length) throw new Error('Hay mesas pendientes por registrar.');
   const playing = new Set(attendeeIds ?? d.attendees);
+  if (d.kind === '2v2') {
+    const restCount = new Map();
+    for (const r of d.rounds) for (const id of r.rest) restCount.set(id, (restCount.get(id) ?? 0) + 1);
+    const { tables, rest } = seatTeams(teamRoundOrder(st, last, playing, rng), rng, restCount);
+    return { type: 'round-seat', dateId, round: d.rounds.length + 1, tables, rest };
+  }
   const scope = d.kind === 'liga' ? d.leagueId : d.id;
   // Liga: por la ronda anterior. Casual: por la tabla del día.
   const order = d.kind === 'liga'
@@ -579,6 +697,27 @@ export function roundOrder(st, round, playing, rng = Math.random) {
   if (extra.length) {
     const rows = d?.leagueId ? rank(allRows(st, d.leagueId)) : st.players.map((p) => ({ id: p.id, points: 0, wins: 0, played: 0 }));
     out.push(...seatingOrder(rows.filter((r) => extra.includes(r.id)), rng));
+  }
+  return out;
+}
+
+/**
+ * Orden para la siguiente ronda 2vs2 ("los primeros con los primeros"):
+ * todos los ganadores de la ronda anterior, en el orden en que terminaron sus
+ * mesas; luego los demás (perdedores y empates); luego quien descansó; al
+ * final quien se suma, por la tabla de la liga 2vs2.
+ */
+export function teamRoundOrder(st, round, playing, rng = Math.random) {
+  const tables = finishOrder(round);
+  const out = [];
+  const push = (id) => { if (playing.has(id) && !out.includes(id)) out.push(id); };
+  for (const t of tables) winnersOf(t).forEach(push);
+  for (const t of tables) t.seats.forEach(push);
+  round.rest.forEach(push);
+  const extra = [...playing].filter((id) => !out.includes(id));
+  if (extra.length) {
+    const d = st.dates.find((x) => x.rounds.includes(round));
+    out.push(...seatingOrder(rank(allRows(st, d.leagueId)).filter((r) => extra.includes(r.id)), rng));
   }
   return out;
 }
