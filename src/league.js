@@ -16,6 +16,8 @@ export const KINDS = { liga: 'Día de liga', casual: 'Día casual', '2v2': 'Fech
 // puntos de la liga normal (4, 3, 2).
 export const TEAM_POINTS = { win: 4, lose: 1, draw: 2, bye: 4 };
 export const MIN_TEAMS = 3;
+/** Rondas de cada fecha 2vs2 que se sortean; las siguientes siguen la ronda anterior. */
+export const RANDOM_TEAM_ROUNDS = 2;
 
 /** Formato de una liga: 'ffa' (Commander de 3-4) o '2v2'. */
 const formatOf = (kind) => (kind === '2v2' ? '2v2' : 'ffa');
@@ -599,7 +601,7 @@ export function openDate(st, attendeeIds, rng = Math.random, kind = 'liga') {
       if (last?.status === 'finished') throw new Error(`La liga 2vs2 ya terminó: se jugaron sus ${last.dates} fechas.`);
       throw new Error('No hay una liga 2vs2 activa. Crea una para jugar fechas 2vs2.');
     }
-    // Ronda 1 de cada fecha 2vs2: siempre sorteo.
+    // Ronda 1 de cada fecha 2vs2: siempre sorteo (la 2 también, en nextRound).
     const { tables, rest } = seatTeams(shuffle(ids, rng), rng);
     const n = st.dates.length + 1;
     const dateId = nextId('d', n);
@@ -680,7 +682,11 @@ export function nextRound(st, dateId, attendeeIds, rng = Math.random) {
   if (d.kind === '2v2') {
     const restCount = new Map();
     for (const r of d.rounds) for (const id of r.rest) restCount.set(id, (restCount.get(id) ?? 0) + 1);
-    const { tables, rest } = seatTeams(teamRoundOrder(st, last, playing, rng), rng, restCount);
+    // Rondas 1 y 2 de cada fecha 2vs2: sorteo. Desde la 3, por la ronda anterior.
+    const order = d.rounds.length < RANDOM_TEAM_ROUNDS
+      ? shuffle([...playing], rng)
+      : teamRoundOrder(st, last, playing, rng);
+    const { tables, rest } = seatTeams(order, rng, restCount);
     return { type: 'round-seat', dateId, round: d.rounds.length + 1, tables, rest, ...byeOf(rest) };
   }
   const scope = d.kind === 'liga' ? d.leagueId : d.id;

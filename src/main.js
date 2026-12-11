@@ -2,7 +2,7 @@ import {
   replay, standings, movement, tableSizes, POINTS,
   createLeague, extendLeague, cancelLeague, deleteLeague, setIdFactory, finishOrder, prunable,
   addPlayer, renamePlayer, removePlayer, hasPlayed, openDate, recordResult, nextRound, closeDate, adjust,
-  teamPlan, teamsOf, recordTeamResult, TEAM_POINTS, isFfaTable, MIN_TEAMS,
+  teamPlan, teamsOf, recordTeamResult, TEAM_POINTS, isFfaTable, MIN_TEAMS, RANDOM_TEAM_ROUNDS,
 } from './league.js';
 import { firebaseConfig, SPACE_ID } from './firebase-config.js';
 import { createStore, createMemoryStore } from './store.js';
@@ -664,7 +664,7 @@ function viewJugadores(main) {
 // ——— Vista: Historial ———
 function seatedHow(e) {
   const d = st.dateById.get(e.dateId);
-  if (d.kind === '2v2') return e.round > 1 ? 'armada por la ronda anterior' : 'sorteada';
+  if (d.kind === '2v2') return e.round > RANDOM_TEAM_ROUNDS ? 'armada por la ronda anterior' : 'sorteada';
   if (e.round > 1) return d.kind === 'liga' ? 'armada por la tabla de la liga' : 'armada por la tabla del día';
   return d.kind === 'liga' && d.leagueN > 1 ? 'armada por la tabla de la liga' : 'sorteada';
 }
@@ -1019,7 +1019,9 @@ function roundSheet(d) {
         <p style="padding:0 20px 12px">${{
           liga: `Por la ronda ${round.n}: primero todos los 1.º (según qué mesa terminó antes), luego los 2.º, 3.º y 4.º.`,
           casual: 'Por la tabla del día.',
-          '2v2': `Por la ronda ${round.n}: los ganadores juntos (según qué mesa terminó antes), luego los demás. Las parejas se sortean en cada mesa; si sobran 3, juegan todos contra todos; si sobra uno, queda en BYE (+${TEAM_POINTS.bye}) quien menos BYE ha tenido.`,
+          '2v2': round.n < RANDOM_TEAM_ROUNDS
+            ? `Ronda ${round.n + 1} al azar. Las parejas se sortean en cada mesa; si sobran 3, juegan todos contra todos; si sobra uno, queda en BYE (+${TEAM_POINTS.bye}) quien menos BYE ha tenido.`
+            : `Por la ronda ${round.n}: los ganadores juntos (según qué mesa terminó antes), luego los demás. Las parejas se sortean en cada mesa; si sobran 3, juegan todos contra todos; si sobra uno, queda en BYE (+${TEAM_POINTS.bye}) quien menos BYE ha tenido.`,
         }[d.kind]} Desmarca a quien ya no juega.</p>
         ${pickList({ all, default: prev }, key, list)}
         ${planBox()}

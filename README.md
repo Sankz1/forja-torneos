@@ -19,7 +19,7 @@ App web para llevar una liga de Commander desde un solo dispositivo: jugadores, 
 - Modo aparte, con su propia liga (varias fechas), tabla e historial. Puede estar activa a la vez que la liga normal.
 - Mesas de dos parejas. Si sobran 2 jugadores, juegan un 1vs1; si sobran 3, juegan una mesa todos contra todos (orden de llegada, puntos de la liga normal: 4, 3, 2); si sobra 1, queda en BYE: no juega y suma 4 como partida ganada. Con solo 3 jugadores se juega esa mesa de 3. El BYE rota: lo recibe quien menos BYE ha tenido en el día.
 - Las parejas se sortean en cada mesa, en cada ronda.
-- Ronda 1 de cada fecha: sorteo. Rondas siguientes: los ganadores de la ronda anterior juntos (según qué mesa terminó antes), luego quien tuvo BYE, luego los demás.
+- Rondas 1 y 2 de cada fecha: sorteo. Desde la ronda 3: los ganadores de la ronda anterior juntos (según qué mesa terminó antes), luego quien tuvo BYE, luego los demás.
 - Puntos individuales: cada jugador de la pareja ganadora suma 4; cada uno de la perdedora, 1. Empate: 2 a todos. El 1vs1 da lo mismo.
 - **Salir de un día:** pausarlo (queda abierto y se retoma después; puede haber una fecha de liga y un día casual abiertos a la vez) o cerrarlo ya (las mesas sin sellar se descartan y quedan anotadas).
 - **Cancelar la liga:** archivarla (sin campeón, con su historial) y empezar otra desde 0, o borrarla del dispositivo escribiendo BORRAR.

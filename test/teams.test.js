@@ -122,7 +122,7 @@ test('BYE registrado antes del cambio (sin byePoints) sigue sumando 0', () => {
   assert.deepEqual([row.points, row.played], [0, 0]);
 });
 
-test('ronda 2: quien tuvo BYE va después de los ganadores y antes de los perdedores', () => {
+test('por la ronda anterior: quien tuvo BYE va después de los ganadores y antes de los perdedores', () => {
   const log = teams2v2(9);
   const d = open2v2(log);
   const r1 = d.rounds[0];
@@ -149,10 +149,11 @@ test('con 3 sobrantes: mesa todos contra todos con orden de llegada y puntos 4, 
   const rows = new Map(standings(st, st.active2v2.id).map((x) => [x.id, x]));
   assert.deepEqual(order.map((id) => rows.get(id).points), [4, 3, 2]);
   assert.deepEqual(order.map((id) => rows.get(id).wins), [1, 0, 0]);
-  // Ronda 2: la mesa de 3 terminó primero, así que su ganador va en la primera mesa.
+  // Por la ronda anterior: la mesa de 3 terminó primero, así que su ganador va en la primera mesa.
+  const next = teamRoundOrder(replay(log), replay(log).dateById.get(d.id).rounds[0], new Set(ids(log)), first);
+  assert.equal(next[0], order[0]);
   apply(log, nextRound(replay(log), d.id, undefined, first));
   const r2 = replay(log).dateById.get(d.id).rounds[1];
-  assert.ok(r2.tables[0].seats.includes(order[0]));
   assert.deepEqual(r2.tables.map((t) => t.seats.length), [4, 3]);
 });
 
@@ -172,18 +173,33 @@ test('2vs2 no acepta orden de llegada ni otro valor que 0, 1 o empate', () => {
   assert.throws(() => recordTeamResult(replay(log), d.id, 1, 1, 1), /no se puede cambiar/);
 });
 
-test('ronda 2: los ganadores juntos (por orden de llegada), luego los demás; parejas al azar dentro', () => {
+test('ronda 2 es sorteo: no depende de quién ganó la ronda 1', () => {
+  const round2 = (winner) => {
+    const log = teams2v2(8);
+    const d = open2v2(log);
+    sealAll(log, d, () => winner);
+    apply(log, nextRound(replay(log), d.id, undefined, first));
+    return replay(log).dateById.get(d.id).rounds[1];
+  };
+  const a = round2(0);
+  const b = round2(1);
+  assert.deepEqual(a.tables, b.tables);
+});
+
+test('ronda 3: los ganadores juntos (por orden de llegada), luego los demás; parejas al azar dentro', () => {
   const log = teams2v2(8);
   const d = open2v2(log);
-  const [t1, t2] = d.rounds[0].tables;
-  // La mesa 2 termina primero.
-  apply(log, recordTeamResult(replay(log), d.id, 1, 2, 0));
-  apply(log, recordTeamResult(replay(log), d.id, 1, 1, 1));
+  sealAll(log, d);
   apply(log, nextRound(replay(log), d.id, undefined, first));
-  const r2 = replay(log).dateById.get(d.id).rounds[1];
+  const [t1, t2] = replay(log).dateById.get(d.id).rounds[1].tables;
+  // La mesa 2 termina primero.
+  apply(log, recordTeamResult(replay(log), d.id, 2, 2, 0));
+  apply(log, recordTeamResult(replay(log), d.id, 2, 1, 1));
+  apply(log, nextRound(replay(log), d.id, undefined, first));
+  const r3 = replay(log).dateById.get(d.id).rounds[2];
   const winners = [...teamsOf(t2.seats)[0], ...teamsOf(t1.seats)[1]];
-  assert.deepEqual([...r2.tables[0].seats].sort(), [...winners].sort());
-  assert.equal(r2.rest.length, 0);
+  assert.deepEqual([...r3.tables[0].seats].sort(), [...winners].sort());
+  assert.equal(r3.rest.length, 0);
 });
 
 test('el descanso rota: nadie descansa dos veces antes de que descansen todos', () => {
