@@ -2,7 +2,7 @@ import {
   replay, standings, movement, tableSizes, POINTS,
   createLeague, extendLeague, cancelLeague, deleteLeague, setIdFactory, finishOrder, prunable,
   addPlayer, renamePlayer, removePlayer, hasPlayed, openDate, recordResult, nextRound, closeDate, adjust,
-  teamPlan, teamsOf, recordTeamResult, TEAM_POINTS,
+  teamPlan, teamsOf, recordTeamResult, TEAM_POINTS, isFfaTable, MIN_TEAMS,
 } from './league.js';
 import { firebaseConfig, SPACE_ID } from './firebase-config.js';
 import { createStore, createMemoryStore } from './store.js';
@@ -306,10 +306,10 @@ function tablePlan(n) {
   if (is2v2()) {
     try {
       const p = teamPlan(n);
-      const parts = [plural(p.teams, 'mesa 2vs2', 'mesas 2vs2'), p.duel && 'un 1vs1', p.rest && '1 descansa'].filter(Boolean);
+      const parts = [plural(p.teams, 'mesa 2vs2', 'mesas 2vs2'), p.duel && 'un 1vs1', p.ffa && 'una mesa de 3 todos contra todos', p.rest && '1 en BYE'].filter(Boolean);
       return { ok: true, text: `${plural(n, 'jugador', 'jugadores')} · ${parts.join(' · ')}` };
     } catch {
-      return { ok: false, text: `Con ${n} no alcanza: en 2vs2 se necesitan al menos 4.` };
+      return { ok: false, text: `Con ${n} no alcanza: en 2vs2 se necesitan al menos ${MIN_TEAMS}.` };
     }
   }
   try {
@@ -421,7 +421,7 @@ function newLeagueScreen(main, last) {
     <section class="empty">
       <h2>Nombre de la liga</h2>
       <p>Aparece en la tabla y en la imagen. Si lo dejas vacío, se llama Liga${tag} ${leaguesOf(format).length + 1}.</p>
-      ${format === '2v2' ? `<p>Cada jugador de la pareja ganadora suma ${TEAM_POINTS.win}; cada uno de la perdedora, ${TEAM_POINTS.lose}; un empate da ${TEAM_POINTS.draw} a todos. Si sobran 2, juegan un 1vs1; si sobra 1, descansa (rota, 0 puntos).</p>` : ''}
+      ${format === '2v2' ? `<p>Cada jugador de la pareja ganadora suma ${TEAM_POINTS.win}; cada uno de la perdedora, ${TEAM_POINTS.lose}; un empate da ${TEAM_POINTS.draw} a todos. Si sobran 2, juegan un 1vs1; si sobran 3, una mesa todos contra todos (${POINTS.slice(0, 3).join(', ')}); si sobra 1, queda en BYE (rota) y suma ${TEAM_POINTS.bye} como partida ganada.</p>` : ''}
       <div style="max-width:420px"><input id="league-name" class="field wide" maxlength="40" autocomplete="off" placeholder="Ej. Liga Commander 2da edición" value="${esc(app.setupName ?? '')}"></div>
       <h2 style="margin-top:28px">¿Cuántas fechas se juegan?</h2>
       <p>Se puede ampliar después, no recortar.</p>
@@ -492,18 +492,18 @@ function roundView(main, d) {
   const nextPending = pending[0];
   const arrival = new Map(finishOrder(round).map((t, k) => [t.n, k + 1]));
   const fixtures = round.tables.map((t) => {
-    if (d.kind === '2v2') return teamFixture(t, arrival, nextPending);
+    if (d.kind === '2v2' && !isFfaTable(t.seats)) return teamFixture(t, arrival, nextPending);
     if (t.result) {
       return `
       <article class="fixture" data-state="sealed" aria-label="Mesa ${t.n}, terminó ${arrival.get(t.n)}.ª">
-        <div class="hd">Mesa ${t.n}<span class="state sealed">${icon.lock()}Terminó ${arrival.get(t.n)}.ª</span></div>
+        <div class="hd">Mesa ${t.n}${d.kind === '2v2' ? ' · todos contra todos' : ''}<span class="state sealed">${icon.lock()}Terminó ${arrival.get(t.n)}.ª</span></div>
         ${t.result.order.map((id, i) => `
           <div class="seat"><span class="n">${i + 1}</span><span class="who">${esc(name(id))}</span><span class="pts">+${t.result.points[id]}</span></div>`).join('')}
       </article>`;
     }
     return `
       <article class="fixture" data-state="live" aria-label="Mesa ${t.n}, en juego">
-        <div class="hd">Mesa ${t.n}<span class="state live">En juego</span></div>
+        <div class="hd">Mesa ${t.n}${d.kind === '2v2' ? ' · todos contra todos' : ''}<span class="state live">En juego</span></div>
         ${t.seats.map((id, i) => `
           <div class="seat"><span class="n">${i + 1}</span><span class="who">${esc(name(id))}</span><span class="pts">${pointsOf(id, list)}<small>pts</small></span></div>`).join('')}
         ${canEdit() ? `<div class="ft"><button class="btn quiet${t === nextPending ? ' next' : ''} block" data-act="result" data-table="${t.n}">Registrar resultado</button></div>` : ''}
@@ -516,7 +516,7 @@ function roundView(main, d) {
       <section>
         <h2 class="sec-title">Mesas</h2>
         <div class="fixtures">${fixtures}</div>
-        ${round.rest?.length ? `<p class="hint rest">Descansa esta ronda: <strong>${round.rest.map((id) => esc(name(id))).join(' · ')}</strong> (0 puntos)</p>` : ''}
+        ${round.rest?.length ? `<p class="hint rest">${round.byePoints ? 'BYE' : 'Descansa'} esta ronda: <strong>${round.rest.map((id) => esc(name(id))).join(' · ')}</strong> (${round.byePoints ? `+${round.byePoints}` : '0 puntos'})</p>` : ''}
         ${round.n > 1 ? prevRoundView(d.rounds[round.n - 2]) : ''}
         ${canEdit() ? `<div class="tools leave"><button class="btn quiet" data-act="leave">${icon.exit()}Pausar o cerrar</button></div>` : ''}
       </section>
@@ -709,7 +709,7 @@ function viewHistorial(main) {
       case 'date-open':
         return `<li class="item">${icon.ronda()}<div><p class="t">${esc(dateTitle(d))} abiert${fem(d)} · ${plural(e.attendees.length, 'jugador', 'jugadores')}</p>${when}</div></li>`;
       case 'round-seat':
-        return `<li class="item">${icon.ronda()}<div><p class="t">Ronda ${e.round} ${seatedHow(e)} · ${plural(e.tables.length, 'mesa', 'mesas')}${e.rest?.length ? ` · descansa ${e.rest.map((id) => esc(name(id))).join(', ')}` : ''}</p>${when}</div></li>`;
+        return `<li class="item">${icon.ronda()}<div><p class="t">Ronda ${e.round} ${seatedHow(e)} · ${plural(e.tables.length, 'mesa', 'mesas')}${e.rest?.length ? ` · ${e.byePoints ? `BYE +${e.byePoints}:` : 'descansa'} ${e.rest.map((id) => esc(name(id))).join(', ')}` : ''}</p>${when}</div></li>`;
       case 'result': {
         const seats = d?.rounds[e.round - 1]?.tables[e.table - 1]?.seats ?? [];
         return `<li class="item result">${icon.lock()}<div><p class="t">Mesa ${e.table} · Ronda ${e.round}${e.winner === null ? ' · empate' : ''}</p>
@@ -921,9 +921,9 @@ function teamResultSheet(d, tableN) {
 }
 
 function resultSheet(d, tableN) {
-  if (d.kind === '2v2') return teamResultSheet(d, tableN);
   const round = d.rounds[d.rounds.length - 1];
   const t = round.tables[tableN - 1];
+  if (d.kind === '2v2' && !isFfaTable(t.seats)) return teamResultSheet(d, tableN);
   let order = [];
   let confirming = false;
 
@@ -1009,8 +1009,8 @@ function roundSheet(d) {
     const e = plan();
     if (!e) return '';
     const who = (ids) => ids.map((id) => esc(name(id))).join(' · ');
-    const row = (seats) => (d.kind === '2v2' ? teamsOf(seats).map(who).join(' <i>vs</i> ') : who(seats));
-    return `<ol class="seat-preview" aria-label="Mesas de la ronda ${round.n + 1}">${e.tables.map((seats, k) => `<li><b>Mesa ${k + 1}</b><span>${row(seats)}</span></li>`).join('')}${e.rest?.length ? `<li><b>Descansa</b><span>${who(e.rest)}</span></li>` : ''}</ol>`;
+    const row = (seats) => (d.kind === '2v2' && !isFfaTable(seats) ? teamsOf(seats).map(who).join(' <i>vs</i> ') : who(seats));
+    return `<ol class="seat-preview" aria-label="Mesas de la ronda ${round.n + 1}">${e.tables.map((seats, k) => `<li><b>Mesa ${k + 1}</b><span>${row(seats)}</span></li>`).join('')}${e.rest?.length ? `<li><b>BYE +${TEAM_POINTS.bye}</b><span>${who(e.rest)}</span></li>` : ''}</ol>`;
   };
   const draw = () => {
     openSheet(`
@@ -1019,7 +1019,7 @@ function roundSheet(d) {
         <p style="padding:0 20px 12px">${{
           liga: `Por la ronda ${round.n}: primero todos los 1.º (según qué mesa terminó antes), luego los 2.º, 3.º y 4.º.`,
           casual: 'Por la tabla del día.',
-          '2v2': `Por la ronda ${round.n}: los ganadores juntos (según qué mesa terminó antes), luego los demás. Las parejas se sortean en cada mesa; si sobra uno, descansa quien menos ha descansado.`,
+          '2v2': `Por la ronda ${round.n}: los ganadores juntos (según qué mesa terminó antes), luego los demás. Las parejas se sortean en cada mesa; si sobran 3, juegan todos contra todos; si sobra uno, queda en BYE (+${TEAM_POINTS.bye}) quien menos BYE ha tenido.`,
         }[d.kind]} Desmarca a quien ya no juega.</p>
         ${pickList({ all, default: prev }, key, list)}
         ${planBox()}

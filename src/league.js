@@ -10,13 +10,18 @@ export const KINDS = { liga: 'Día de liga', casual: 'Día casual', '2v2': 'Fech
 
 // ——— 2vs2 ———
 // Mesas de dos parejas (o un 1vs1 con los que sobran). Puntos individuales:
-// cada jugador de la pareja ganadora suma 4, cada uno de la perdedora 2;
-// un empate da 2 a todos. Quien descansa suma 0.
-export const TEAM_POINTS = { win: 4, lose: 2, draw: 2 };
-export const MIN_TEAMS = 4;
+// cada jugador de la pareja ganadora suma 4, cada uno de la perdedora 1;
+// un empate da 2 a todos. Si sobra 1, queda en BYE: cuenta como partida
+// ganada y suma 4. Si sobran 3, juegan una mesa todos contra todos con los
+// puntos de la liga normal (4, 3, 2).
+export const TEAM_POINTS = { win: 4, lose: 1, draw: 2, bye: 4 };
+export const MIN_TEAMS = 3;
 
 /** Formato de una liga: 'ffa' (Commander de 3-4) o '2v2'. */
 const formatOf = (kind) => (kind === '2v2' ? '2v2' : 'ffa');
+
+/** En una fecha 2vs2, la mesa de 3 se juega todos contra todos. */
+export const isFfaTable = (seats) => seats.length === MIN_TABLE;
 
 /** Parejas de una mesa 2vs2 (o 1vs1): primera mitad contra segunda mitad. */
 export function teamsOf(seats) {
@@ -34,14 +39,17 @@ function winnersOf(t) {
 export function teamPlan(n) {
   if (!Number.isInteger(n) || n < MIN_TEAMS) throw new Error(`En 2vs2 se necesitan al menos ${MIN_TEAMS} jugadores.`);
   const r = n % 4;
-  return { teams: Math.floor(n / 4), duel: r >= 2, rest: r % 2 };
+  return { teams: Math.floor(n / 4), duel: r === 2, ffa: r === 3, rest: r === 1 ? 1 : 0 };
 }
 
+/** Campo de puntos del BYE para una entrada round-seat 2vs2. */
+const byeOf = (rest) => (rest.length ? { byePoints: TEAM_POINTS.bye } : {});
+
 /**
- * Sienta una ronda 2vs2 en el orden dado: si sobra uno, descansa quien menos
- * ha descansado en el día (entre ellos, el último del orden). Luego mesas de 4
- * desde arriba, cada una partida al azar en dos parejas, y un 1vs1 al final
- * si sobran dos.
+ * Sienta una ronda 2vs2 en el orden dado: si sobra uno, queda en BYE quien
+ * menos BYE ha tenido en el día (entre ellos, el último del orden). Luego mesas de 4
+ * desde arriba, cada una partida al azar en dos parejas; al final, un 1vs1
+ * si sobran dos o una mesa todos contra todos si sobran tres.
  */
 export function seatTeams(orderedIds, rng = Math.random, restCount = new Map()) {
   const plan = teamPlan(orderedIds.length);
@@ -54,7 +62,7 @@ export function seatTeams(orderedIds, rng = Math.random, restCount = new Map()) 
   }
   const tables = [];
   for (let i = 0; i < plan.teams; i++) tables.push(shuffle(list.slice(i * 4, i * 4 + 4), rng));
-  if (plan.duel) tables.push(shuffle(list.slice(plan.teams * 4), rng));
+  if (plan.duel || plan.ffa) tables.push(shuffle(list.slice(plan.teams * 4), rng));
   return { tables, rest };
 }
 
@@ -274,6 +282,8 @@ function replayCore(log) {
           at: e.at,
           tables: e.tables.map((seats, i) => ({ n: i + 1, seats, result: null })),
           rest: d.kind === '2v2' ? (e.rest ?? []) : [],
+          // Puntos del BYE sellados al sentar la ronda (antes del BYE, descansar daba 0).
+          byePoints: d.kind === '2v2' ? (e.byePoints ?? 0) : 0,
         });
         if (d.leagueId) entryLeague.set(e.seq, d.leagueId);
         return true;
@@ -282,7 +292,7 @@ function replayCore(log) {
         const d = openDateOf(e.dateId);
         const t = d?.rounds[e.round - 1]?.tables[e.table - 1];
         if (!t || t.result || e.round !== d.rounds.length) return false;
-        if (d.kind === '2v2') {
+        if (d.kind === '2v2' && !isFfaTable(t.seats)) {
           if (e.winner !== 0 && e.winner !== 1 && e.winner !== null) return false;
           t.result = { winner: e.winner, points: e.points, seq: e.seq, at: e.at };
         } else {
@@ -357,6 +367,15 @@ function allRows(st, sc) {
     if (!inScope(d)) continue;
     for (const id of d.attendees) if (rows.has(id)) rows.get(id).member = true;
     for (const r of d.rounds) {
+      for (const id of r.rest) {
+        const row = rows.get(id);
+        if (!row) continue;
+        row.member = true;
+        if (!r.byePoints) continue;
+        row.points += r.byePoints;
+        row.played += 1;
+        row.wins += 1;
+      }
       for (const t of r.tables) {
         for (const id of t.seats) if (rows.has(id)) rows.get(id).member = true;
         if (!t.result) continue;
@@ -586,7 +605,7 @@ export function openDate(st, attendeeIds, rng = Math.random, kind = 'liga') {
     const dateId = nextId('d', n);
     return [
       { type: 'date-open', dateId, n, kind, leagueId: league.id, attendees: ids },
-      { type: 'round-seat', dateId, round: 1, tables, rest },
+      { type: 'round-seat', dateId, round: 1, tables, rest, ...byeOf(rest) },
     ];
   }
   let league = null;
@@ -620,7 +639,7 @@ export function recordResult(st, dateId, roundN, tableN, order) {
   const table = round.tables[tableN - 1];
   if (!table) throw new Error('La mesa no existe.');
   if (table.result) throw new Error(`La mesa ${tableN} ya está registrada y no se puede cambiar.`);
-  if (d.kind === '2v2') throw new Error('En 2vs2 se registra qué pareja ganó o si hubo empate.');
+  if (d.kind === '2v2' && !isFfaTable(table.seats)) throw new Error('En 2vs2 se registra qué pareja ganó o si hubo empate.');
   const same = order.length === table.seats.length
     && new Set(order).size === order.length
     && order.every((id) => table.seats.includes(id));
@@ -642,6 +661,7 @@ export function recordTeamResult(st, dateId, roundN, tableN, winner) {
   const table = round.tables[tableN - 1];
   if (!table) throw new Error('La mesa no existe.');
   if (table.result) throw new Error(`La mesa ${tableN} ya está registrada y no se puede cambiar.`);
+  if (isFfaTable(table.seats)) throw new Error('La mesa de 3 es todos contra todos: se registra el orden de llegada.');
   if (winner !== 0 && winner !== 1 && winner !== null) throw new Error('Elige la pareja ganadora o empate.');
   const teams = teamsOf(table.seats);
   const points = {};
@@ -661,7 +681,7 @@ export function nextRound(st, dateId, attendeeIds, rng = Math.random) {
     const restCount = new Map();
     for (const r of d.rounds) for (const id of r.rest) restCount.set(id, (restCount.get(id) ?? 0) + 1);
     const { tables, rest } = seatTeams(teamRoundOrder(st, last, playing, rng), rng, restCount);
-    return { type: 'round-seat', dateId, round: d.rounds.length + 1, tables, rest };
+    return { type: 'round-seat', dateId, round: d.rounds.length + 1, tables, rest, ...byeOf(rest) };
   }
   const scope = d.kind === 'liga' ? d.leagueId : d.id;
   // Liga: por la ronda anterior. Casual: por la tabla del día.
@@ -704,7 +724,8 @@ export function roundOrder(st, round, playing, rng = Math.random) {
 /**
  * Orden para la siguiente ronda 2vs2 ("los primeros con los primeros"):
  * todos los ganadores de la ronda anterior, en el orden en que terminaron sus
- * mesas; luego los demás (perdedores y empates); luego quien descansó; al
+ * mesas; luego quien tuvo BYE (sin BYE con puntos, va después de todos); luego
+ * los demás (perdedores y empates; en la mesa de 3, por puesto); al
  * final quien se suma, por la tabla de la liga 2vs2.
  */
 export function teamRoundOrder(st, round, playing, rng = Math.random) {
@@ -712,7 +733,8 @@ export function teamRoundOrder(st, round, playing, rng = Math.random) {
   const out = [];
   const push = (id) => { if (playing.has(id) && !out.includes(id)) out.push(id); };
   for (const t of tables) winnersOf(t).forEach(push);
-  for (const t of tables) t.seats.forEach(push);
+  if (round.byePoints) round.rest.forEach(push);
+  for (const t of tables) (t.result.order ?? t.seats).forEach(push);
   round.rest.forEach(push);
   const extra = [...playing].filter((id) => !out.includes(id));
   if (extra.length) {
