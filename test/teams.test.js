@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  replay, standings, createLeague, addPlayer, openDate, recordResult, recordTeamResult,
+  replay, standings, createLeague, addPlayer, openDate, recordResult, recordTeamResult, adjust,
   nextRound, closeDate, cancelLeague, teamPlan, seatTeams, teamsOf, prunable, teamRoundOrder,
 } from '../src/league.js';
 
@@ -186,20 +186,44 @@ test('ronda 2 es sorteo: no depende de quién ganó la ronda 1', () => {
   assert.deepEqual(a.tables, b.tables);
 });
 
-test('ronda 3: los ganadores juntos (por orden de llegada), luego los demás; parejas al azar dentro', () => {
-  const log = teams2v2(8);
-  const d = open2v2(log);
-  sealAll(log, d);
-  apply(log, nextRound(replay(log), d.id, undefined, first));
-  const [t1, t2] = replay(log).dateById.get(d.id).rounds[1].tables;
-  // La mesa 2 termina primero.
-  apply(log, recordTeamResult(replay(log), d.id, 2, 2, 0));
-  apply(log, recordTeamResult(replay(log), d.id, 2, 1, 1));
-  apply(log, nextRound(replay(log), d.id, undefined, first));
-  const r3 = replay(log).dateById.get(d.id).rounds[2];
-  const winners = [...teamsOf(t2.seats)[0], ...teamsOf(t1.seats)[1]];
-  assert.deepEqual([...r3.tables[0].seats].sort(), [...winners].sort());
-  assert.equal(r3.rest.length, 0);
+test('ronda 3 y siguientes también son sorteo: no dependen de quién ganó', () => {
+  const round3 = (winner) => {
+    const log = teams2v2(8);
+    const d = open2v2(log);
+    sealAll(log, d, () => winner);
+    apply(log, nextRound(replay(log), d.id, undefined, first));
+    sealAll(log, d, () => winner);
+    apply(log, nextRound(replay(log), d.id, undefined, first));
+    return replay(log).dateById.get(d.id).rounds[2];
+  };
+  assert.deepEqual(round3(0).tables, round3(1).tables);
+});
+
+test('el BYE no se repite entre fechas: quien ya lo tuvo en la liga no vuelve a tenerlo', () => {
+  const log = teams2v2(5, 5);
+  const rested = [];
+  for (let k = 0; k < 5; k++) {
+    const d = open2v2(log, ids(log), Math.random);
+    rested.push(replay(log).dateById.get(d.id).rounds[0].rest[0]);
+    sealAll(log, d);
+    apply(log, closeDate(replay(log), d.id));
+  }
+  assert.equal(new Set(rested).size, 5);
+});
+
+test('el BYE no se repite mezclando rondas y fechas', () => {
+  const log = teams2v2(9, 3);
+  const rested = [];
+  for (let k = 0; k < 3; k++) {
+    const d = open2v2(log, ids(log), Math.random);
+    for (let r = 0; r < 3; r++) {
+      rested.push(replay(log).dateById.get(d.id).rounds.at(-1).rest[0]);
+      sealAll(log, d);
+      if (r < 2) apply(log, nextRound(replay(log), d.id, undefined, Math.random));
+    }
+    apply(log, closeDate(replay(log), d.id));
+  }
+  assert.equal(new Set(rested).size, 9);
 });
 
 test('el descanso rota: nadie descansa dos veces antes de que descansen todos', () => {
@@ -250,4 +274,41 @@ test('prunable conserva a quien solo jugó 2vs2', () => {
   apply(log, { type: 'player-remove', playerId: p });
   const gone = prunable(log);
   assert.ok(!log.some((e) => e.playerId === p && e.type === 'player-add' && gone.has(e.seq)));
+});
+
+test('ajuste de victorias: suma partidas ganadas, con o sin puntos', () => {
+  const log = teams2v2(4);
+  const d = open2v2(log);
+  sealAll(log, d);
+  const st = replay(log);
+  const l = st.active2v2.id;
+  const p = d.rounds[0].tables[0].seats[0];
+  assert.throws(() => adjust(st, p, 0, 'x', l, 0), /puntos o las partidas/);
+  assert.throws(() => adjust(st, p, 0, 'x', l, -5), /negativo/);
+  const e = adjust(st, p, 0, 'Se anotó mal la mesa 1', l, 1);
+  assert.deepEqual([e.delta, e.wins], [0, 1]);
+  apply(log, e);
+  apply(log, adjust(replay(log), p, 3, 'bono', l));
+  const row = standings(replay(log), l).find((r) => r.id === p);
+  assert.deepEqual([row.points, row.wins, row.adjust, row.adjustWins], [4 + 3, 2, 3, 1]);
+});
+
+test('el BYE va a quien menos puntos tiene entre los que nunca lo tuvieron', () => {
+  const order = ['a', 'b', 'c', 'd', 'e'];
+  const pts = new Map([['a', 9], ['b', 1], ['c', 5], ['d', 7], ['e', 3]]);
+  assert.deepEqual(seatTeams(order, first, new Map(), pts).rest, ['b']);
+  assert.deepEqual(seatTeams(order, first, new Map([['b', 1]]), pts).rest, ['e']);
+  // En la app: tras la ronda 1, el BYE de la ronda 2 es el de menos puntos sin BYE.
+  const log = teams2v2(5);
+  const d = open2v2(log);
+  sealAll(log, d);
+  apply(log, nextRound(replay(log), d.id, undefined, Math.random));
+  const st = replay(log);
+  const r2 = st.dateById.get(d.id).rounds[1];
+  const rows = standings(replay(log.filter((e) => !(e.type === 'round-seat' && e.round === 2))), st.active2v2.id);
+  const before = new Map(rows.map((r) => [r.id, r.points]));
+  const r1rest = d.rounds[0].rest[0];
+  const low = Math.min(...[...before].filter(([id]) => id !== r1rest).map(([, p]) => p));
+  assert.equal(before.get(r2.rest[0]), low);
+  assert.notEqual(r2.rest[0], r1rest);
 });

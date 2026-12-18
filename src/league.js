@@ -13,11 +13,11 @@ export const KINDS = { liga: 'Día de liga', casual: 'Día casual', '2v2': 'Fech
 // cada jugador de la pareja ganadora suma 4, cada uno de la perdedora 1;
 // un empate da 2 a todos. Si sobra 1, queda en BYE: cuenta como partida
 // ganada y suma 4. Si sobran 3, juegan una mesa todos contra todos con los
-// puntos de la liga normal (4, 3, 2).
+// puntos de la liga normal (4, 3, 2). Todas las rondas se sortean.
+// El BYE no se repite en toda la liga: quien ya lo tuvo no vuelve a tenerlo
+// (ni en otra ronda ni en otra fecha) mientras quede alguien sin BYE.
 export const TEAM_POINTS = { win: 4, lose: 1, draw: 2, bye: 4 };
 export const MIN_TEAMS = 3;
-/** Rondas de cada fecha 2vs2 que se sortean; las siguientes siguen la ronda anterior. */
-export const RANDOM_TEAM_ROUNDS = 2;
 
 /** Formato de una liga: 'ffa' (Commander de 3-4) o '2v2'. */
 const formatOf = (kind) => (kind === '2v2' ? '2v2' : 'ffa');
@@ -47,19 +47,38 @@ export function teamPlan(n) {
 /** Campo de puntos del BYE para una entrada round-seat 2vs2. */
 const byeOf = (rest) => (rest.length ? { byePoints: TEAM_POINTS.bye } : {});
 
+/** Cuántas veces tuvo BYE cada jugador en una liga 2vs2 (todas sus fechas y rondas). */
+export function byeCount(st, leagueId) {
+  const count = new Map();
+  for (const d of st.dates) {
+    if (d.leagueId !== leagueId) continue;
+    for (const r of d.rounds) for (const id of r.rest) count.set(id, (count.get(id) ?? 0) + 1);
+  }
+  return count;
+}
+
+/** Puntos de cada jugador en una liga (resultados, BYE y ajustes). */
+export function leaguePoints(st, leagueId) {
+  return new Map(allRows(st, leagueId).map((r) => [r.id, r.points]));
+}
+
 /**
- * Sienta una ronda 2vs2 en el orden dado: si sobra uno, queda en BYE quien
- * menos BYE ha tenido en el día (entre ellos, el último del orden). Luego mesas de 4
+ * Sienta una ronda 2vs2 en el orden dado: si sobra uno, queda en BYE alguien
+ * que nunca lo tuvo en la liga (si ya lo tuvieron todos, quien menos veces);
+ * entre ellos, el que menos puntos tiene en la liga, y si empatan, el último
+ * del orden. Luego mesas de 4
  * desde arriba, cada una partida al azar en dos parejas; al final, un 1vs1
  * si sobran dos o una mesa todos contra todos si sobran tres.
  */
-export function seatTeams(orderedIds, rng = Math.random, restCount = new Map()) {
+export function seatTeams(orderedIds, rng = Math.random, restCount = new Map(), points = new Map()) {
   const plan = teamPlan(orderedIds.length);
   let list = [...orderedIds];
   const rest = [];
   if (plan.rest) {
     const min = Math.min(...list.map((id) => restCount.get(id) ?? 0));
-    const k = list.findLastIndex((id) => (restCount.get(id) ?? 0) === min);
+    const eligible = list.filter((id) => (restCount.get(id) ?? 0) === min);
+    const low = Math.min(...eligible.map((id) => points.get(id) ?? 0));
+    const k = list.findLastIndex((id) => (restCount.get(id) ?? 0) === min && (points.get(id) ?? 0) === low);
     rest.push(...list.splice(k, 1));
   }
   const tables = [];
@@ -307,7 +326,7 @@ function replayCore(log) {
       case 'adjust': {
         const leagueId = e.leagueId ?? active()?.id ?? st.leagues.at(-1)?.id;
         if (!byId.has(e.playerId) || !leagueById.has(leagueId)) return false;
-        st.adjustments.push({ playerId: e.playerId, delta: e.delta, reason: e.reason, leagueId, seq: e.seq, at: e.at });
+        st.adjustments.push({ playerId: e.playerId, delta: e.delta ?? 0, wins: e.wins ?? 0, reason: e.reason, leagueId, seq: e.seq, at: e.at });
         entryLeague.set(e.seq, leagueId);
         return true;
       }
@@ -364,7 +383,7 @@ function resolveScope(st, scope) {
 function allRows(st, sc) {
   const isLeague = st.leagueById.has(sc);
   const inScope = (d) => (isLeague ? d.leagueId === sc : d.id === sc);
-  const rows = new Map(st.players.map((p) => [p.id, { id: p.id, name: p.name, points: 0, wins: 0, played: 0, adjust: 0, member: false }]));
+  const rows = new Map(st.players.map((p) => [p.id, { id: p.id, name: p.name, points: 0, wins: 0, played: 0, adjust: 0, adjustWins: 0, member: false }]));
   for (const d of st.dates) {
     if (!inScope(d)) continue;
     for (const id of d.attendees) if (rows.has(id)) rows.get(id).member = true;
@@ -398,6 +417,8 @@ function allRows(st, sc) {
       const row = rows.get(a.playerId);
       row.points += a.delta;
       row.adjust += a.delta;
+      row.wins += a.wins;
+      row.adjustWins += a.wins;
       row.member = true;
     }
   }
@@ -601,13 +622,13 @@ export function openDate(st, attendeeIds, rng = Math.random, kind = 'liga') {
       if (last?.status === 'finished') throw new Error(`La liga 2vs2 ya terminó: se jugaron sus ${last.dates} fechas.`);
       throw new Error('No hay una liga 2vs2 activa. Crea una para jugar fechas 2vs2.');
     }
-    // Ronda 1 de cada fecha 2vs2: siempre sorteo (la 2 también, en nextRound).
-    const { tables, rest } = seatTeams(shuffle(ids, rng), rng);
+    // Todas las rondas 2vs2 se sortean; el BYE no repite en la liga.
+    const { tables, rest } = seatTeams(shuffle(ids, rng), rng, byeCount(st, league.id), leaguePoints(st, league.id));
     const n = st.dates.length + 1;
     const dateId = nextId('d', n);
     return [
       { type: 'date-open', dateId, n, kind, leagueId: league.id, attendees: ids },
-      { type: 'round-seat', dateId, round: 1, tables, rest, ...byeOf(rest) },
+      { type: 'round-seat', dateId, round: 1, tables, rest, ...byeOf(rest), random: true },
     ];
   }
   let league = null;
@@ -680,14 +701,9 @@ export function nextRound(st, dateId, attendeeIds, rng = Math.random) {
   if (pendingTables(last).length) throw new Error('Hay mesas pendientes por registrar.');
   const playing = new Set(attendeeIds ?? d.attendees);
   if (d.kind === '2v2') {
-    const restCount = new Map();
-    for (const r of d.rounds) for (const id of r.rest) restCount.set(id, (restCount.get(id) ?? 0) + 1);
-    // Rondas 1 y 2 de cada fecha 2vs2: sorteo. Desde la 3, por la ronda anterior.
-    const order = d.rounds.length < RANDOM_TEAM_ROUNDS
-      ? shuffle([...playing], rng)
-      : teamRoundOrder(st, last, playing, rng);
-    const { tables, rest } = seatTeams(order, rng, restCount);
-    return { type: 'round-seat', dateId, round: d.rounds.length + 1, tables, rest, ...byeOf(rest) };
+    // Todas las rondas 2vs2 se sortean; el BYE no repite en la liga.
+    const { tables, rest } = seatTeams(shuffle([...playing], rng), rng, byeCount(st, d.leagueId), leaguePoints(st, d.leagueId));
+    return { type: 'round-seat', dateId, round: d.rounds.length + 1, tables, rest, ...byeOf(rest), random: true };
   }
   const scope = d.kind === 'liga' ? d.leagueId : d.id;
   // Liga: por la ronda anterior. Casual: por la tabla del día.
@@ -728,6 +744,7 @@ export function roundOrder(st, round, playing, rng = Math.random) {
 }
 
 /**
+ * (Ya no se usa para sentar: las rondas 2vs2 se sortean.)
  * Orden para la siguiente ronda 2vs2 ("los primeros con los primeros"):
  * todos los ganadores de la ronda anterior, en el orden en que terminaron sus
  * mesas; luego quien tuvo BYE (sin BYE con puntos, va después de todos); luego
@@ -762,12 +779,24 @@ export function closeDate(st, dateId, { discardPending = false } = {}) {
   return { type: 'date-close', dateId, ...(pending.length ? { discarded: pending } : {}) };
 }
 
-export function adjust(st, playerId, delta, reason, leagueId = st.activeLeague?.id) {
+/**
+ * Ajuste manual de puntos (`delta`) y/o partidas ganadas (`wins`) en una liga
+ * activa. Al menos uno de los dos debe ser distinto de cero; las ganadas no
+ * pueden quedar en negativo.
+ */
+export function adjust(st, playerId, delta, reason, leagueId = st.activeLeague?.id, wins = 0) {
   if (!st.playerById.has(playerId)) throw new Error('Jugador desconocido.');
   const l = leagueId && st.leagueById.get(leagueId);
   if (!l || l.status !== 'active') throw new Error('Los ajustes se hacen sobre la liga activa.');
-  if (!Number.isInteger(delta) || delta === 0) throw new Error('El ajuste debe ser un número entero distinto de cero.');
+  if (!Number.isInteger(delta) || !Number.isInteger(wins)) throw new Error('El ajuste debe ser un número entero.');
+  if (delta === 0 && wins === 0) throw new Error('El ajuste debe cambiar los puntos o las partidas ganadas.');
+  if (wins < 0) {
+    const row = allRows(st, l.id).find((r) => r.id === playerId);
+    if ((row?.wins ?? 0) + wins < 0) throw new Error('Las partidas ganadas no pueden quedar en negativo.');
+  }
   const why = normalize(String(reason ?? ''));
   if (!why) throw new Error('Escribe el motivo del ajuste.');
-  return { type: 'adjust', leagueId: l.id, playerId, delta, reason: why };
+  const entry = { type: 'adjust', leagueId: l.id, playerId, delta, reason: why };
+  if (wins) entry.wins = wins;
+  return entry;
 }

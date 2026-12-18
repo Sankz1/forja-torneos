@@ -2,7 +2,7 @@ import {
   replay, standings, movement, tableSizes, POINTS,
   createLeague, extendLeague, cancelLeague, deleteLeague, setIdFactory, finishOrder, prunable,
   addPlayer, renamePlayer, removePlayer, hasPlayed, openDate, recordResult, nextRound, closeDate, adjust,
-  teamPlan, teamsOf, recordTeamResult, TEAM_POINTS, isFfaTable, MIN_TEAMS, RANDOM_TEAM_ROUNDS,
+  teamPlan, teamsOf, recordTeamResult, TEAM_POINTS, isFfaTable, MIN_TEAMS,
 } from './league.js';
 import { firebaseConfig, SPACE_ID } from './firebase-config.js';
 import { createStore, createMemoryStore } from './store.js';
@@ -664,7 +664,8 @@ function viewJugadores(main) {
 // ——— Vista: Historial ———
 function seatedHow(e) {
   const d = st.dateById.get(e.dateId);
-  if (d.kind === '2v2') return e.round > RANDOM_TEAM_ROUNDS ? 'armada por la ronda anterior' : 'sorteada';
+  // Antes, desde la ronda 3 se armaba por la ronda anterior; ahora todas llevan `random`.
+  if (d.kind === '2v2') return e.round > 2 && !e.random ? 'armada por la ronda anterior' : 'sorteada';
   if (e.round > 1) return d.kind === 'liga' ? 'armada por la tabla de la liga' : 'armada por la tabla del día';
   return d.kind === 'liga' && d.leagueN > 1 ? 'armada por la tabla de la liga' : 'sorteada';
 }
@@ -716,7 +717,7 @@ function viewHistorial(main) {
           ${teamOrder(seats, e)}${when}</div></li>`;
       }
       case 'adjust':
-        return `<li class="item adjust">${icon.scale()}<div><p class="t">Ajuste a ${esc(name(e.playerId))} <span class="delta ${e.delta > 0 ? 'pos' : 'neg'}">${signed(e.delta)}</span></p><p>${esc(e.reason)}</p>${when}</div></li>`;
+        return `<li class="item adjust">${icon.scale()}<div><p class="t">Ajuste a ${esc(name(e.playerId))}${e.delta ? ` <span class="delta ${e.delta > 0 ? 'pos' : 'neg'}">${signed(e.delta)} pts</span>` : ''}${e.wins ? ` <span class="delta ${e.wins > 0 ? 'pos' : 'neg'}">${signed(e.wins)} ${Math.abs(e.wins) === 1 ? 'ganada' : 'ganadas'}</span>` : ''}</p><p>${esc(e.reason)}</p>${when}</div></li>`;
       case 'date-close':
         return `<li class="item">${icon.check()}<div><p class="t">${esc(dateTitle(d))} cerrad${fem(d)}${e.discarded?.length ? ` antes de tiempo · ${e.discarded.length === 1 ? `mesa ${e.discarded[0]} descartada` : `mesas ${e.discarded.join(', ')} descartadas`}` : ''}</p>${when}</div></li>`;
       default:
@@ -726,7 +727,7 @@ function viewHistorial(main) {
 
   main.innerHTML = `
     <div class="narrow">
-      ${app.ctx !== 'casual' && ctxLeague() && roster().length && canEdit() ? `<div class="tools" style="padding-top:16px"><button class="btn quiet" data-act="adjust">${icon.scale()}Ajustar puntos</button></div>` : ''}
+      ${app.ctx !== 'casual' && ctxLeague() && roster().length && canEdit() ? `<div class="tools" style="padding-top:16px"><button class="btn quiet" data-act="adjust">${icon.scale()}Ajustar puntos y victorias</button></div>` : ''}
       ${entries.length ? `
         <ul class="log">
           ${[...groups].reverse().filter((g) => g.items.length).map((g) => `
@@ -1019,9 +1020,7 @@ function roundSheet(d) {
         <p style="padding:0 20px 12px">${{
           liga: `Por la ronda ${round.n}: primero todos los 1.º (según qué mesa terminó antes), luego los 2.º, 3.º y 4.º.`,
           casual: 'Por la tabla del día.',
-          '2v2': round.n < RANDOM_TEAM_ROUNDS
-            ? `Ronda ${round.n + 1} al azar. Las parejas se sortean en cada mesa; si sobran 3, juegan todos contra todos; si sobra uno, queda en BYE (+${TEAM_POINTS.bye}) quien menos BYE ha tenido.`
-            : `Por la ronda ${round.n}: los ganadores juntos (según qué mesa terminó antes), luego los demás. Las parejas se sortean en cada mesa; si sobran 3, juegan todos contra todos; si sobra uno, queda en BYE (+${TEAM_POINTS.bye}) quien menos BYE ha tenido.`,
+          '2v2': `Ronda ${round.n + 1} al azar. Las parejas se sortean en cada mesa; si sobran 3, juegan todos contra todos; si sobra uno, queda en BYE (+${TEAM_POINTS.bye}) quien menos puntos tiene entre los que nunca lo tuvieron en la liga.`,
         }[d.kind]} Desmarca a quien ya no juega.</p>
         ${pickList({ all, default: prev }, key, list)}
         ${planBox()}
@@ -1262,9 +1261,10 @@ function adjustSheet() {
   const list = tableFor(l.id);
   let playerId = list.find((r) => !st.playerById.get(r.id).removed)?.id ?? roster()[0]?.id;
   let delta = 0;
+  let wins = 0;
   let reason = '';
   openSheet(`
-    ${sheetHead('Ajustar puntos')}
+    ${sheetHead('Ajustar puntos y victorias')}
     <form class="body" data-form="adjust" novalidate>
       <p>El ajuste se suma a ${leagueName(l)} como un registro nuevo. Los resultados sellados no cambian.</p>
       <label class="label" for="adj-player">Jugador</label>
@@ -1276,6 +1276,12 @@ function adjustSheet() {
         <button type="button" class="btn quiet" data-step="minus" aria-label="Restar un punto">${icon.minus()}</button>
         <input id="adj-delta" class="field" name="delta" inputmode="numeric" value="0" aria-describedby="adj-preview" />
         <button type="button" class="btn quiet" data-step="plus" aria-label="Sumar un punto">${icon.plus()}</button>
+      </div>
+      <label class="label" for="adj-wins">Victorias (partidas ganadas)</label>
+      <div class="stepper">
+        <button type="button" class="btn quiet" data-step="wins-minus" aria-label="Restar una victoria">${icon.minus()}</button>
+        <input id="adj-wins" class="field" name="wins" inputmode="numeric" value="0" aria-describedby="adj-preview" />
+        <button type="button" class="btn quiet" data-step="wins-plus" aria-label="Sumar una victoria">${icon.plus()}</button>
       </div>
       <p class="preview" id="adj-preview"></p>
       <label class="label" for="adj-reason">Motivo</label>
@@ -1289,12 +1295,14 @@ function adjustSheet() {
     const read = () => {
       playerId = el.querySelector('#adj-player').value;
       delta = Number.parseInt(el.querySelector('#adj-delta').value.replace('−', '-'), 10) || 0;
+      wins = Number.parseInt(el.querySelector('#adj-wins').value.replace('−', '-'), 10) || 0;
       reason = el.querySelector('#adj-reason').value;
     };
     const preview = () => {
       read();
       const c = pointsOf(playerId, list);
-      el.querySelector('#adj-preview').innerHTML = `${esc(name(playerId))}: <b>${c}</b> → <b>${c + delta}</b> pts`;
+      const w = list.find((r) => r.id === playerId)?.wins ?? 0;
+      el.querySelector('#adj-preview').innerHTML = `${esc(name(playerId))}: <b>${c}</b> → <b>${c + delta}</b> pts · <b>${w}</b> → <b>${w + wins}</b> ${w + wins === 1 ? 'ganada' : 'ganadas'}`;
     };
     preview();
     el.oninput = preview;
@@ -1307,12 +1315,18 @@ function adjustSheet() {
         delta += step === 'plus' ? 1 : -1;
         el.querySelector('#adj-delta').value = delta;
         preview();
+      } else if (step === 'wins-minus' || step === 'wins-plus') {
+        read();
+        wins += step === 'wins-plus' ? 1 : -1;
+        el.querySelector('#adj-wins').value = wins;
+        preview();
       } else if (step === 'save') {
         read();
         try {
-          const entry = adjust(st, playerId, delta, reason, l.id);
+          const entry = adjust(st, playerId, delta, reason, l.id, wins);
+          const parts = [delta ? `${signed(delta)} pts` : '', wins ? `${signed(wins)} ${Math.abs(wins) === 1 ? 'ganada' : 'ganadas'}` : ''].filter(Boolean).join(', ');
           closeSheet();
-          await commit(entry, `Ajuste registrado: ${name(playerId)} ${signed(delta)}.`);
+          await commit(entry, `Ajuste registrado: ${name(playerId)} ${parts}.`);
         } catch (err) {
           el.querySelector('#adj-err').textContent = err.message;
         }
