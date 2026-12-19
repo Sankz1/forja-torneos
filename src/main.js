@@ -2,7 +2,7 @@ import {
   replay, standings, movement, tableSizes, POINTS,
   createLeague, extendLeague, cancelLeague, deleteLeague, setIdFactory, finishOrder, prunable,
   addPlayer, renamePlayer, removePlayer, hasPlayed, openDate, recordResult, nextRound, closeDate, adjust,
-  teamPlan, teamsOf, recordTeamResult, TEAM_POINTS, isFfaTable, MIN_TEAMS,
+  teamPlan, teamsOf, recordTeamResult, reseatRound, TEAM_POINTS, isFfaTable, MIN_TEAMS,
 } from './league.js';
 import { firebaseConfig, SPACE_ID } from './firebase-config.js';
 import { createStore, createMemoryStore } from './store.js';
@@ -518,7 +518,7 @@ function roundView(main, d) {
         <div class="fixtures">${fixtures}</div>
         ${round.rest?.length ? `<p class="hint rest">${round.byePoints ? 'BYE' : 'Descansa'} esta ronda: <strong>${round.rest.map((id) => esc(name(id))).join(' · ')}</strong> (${round.byePoints ? `+${round.byePoints}` : '0 puntos'})</p>` : ''}
         ${round.n > 1 ? prevRoundView(d.rounds[round.n - 2]) : ''}
-        ${canEdit() ? `<div class="tools leave"><button class="btn quiet" data-act="leave">${icon.exit()}Pausar o cerrar</button></div>` : ''}
+        ${canEdit() ? `<div class="tools leave">${d.kind === '2v2' && done === 0 ? `<button class="btn quiet" data-act="reseat">${icon.ronda()}Rearmar ronda ${round.n}</button>` : ''}<button class="btn quiet" data-act="leave">${icon.exit()}Pausar o cerrar</button></div>` : ''}
       </section>
       <section>
         <h2 class="sec-title">Tabla</h2>
@@ -709,6 +709,8 @@ function viewHistorial(main) {
         return `<li class="item adjust">${icon.close()}<div><p class="t">${leagueName(l)} cancelada</p><p>${esc(e.reason)}</p>${when}</div></li>`;
       case 'date-open':
         return `<li class="item">${icon.ronda()}<div><p class="t">${esc(dateTitle(d))} abiert${fem(d)} · ${plural(e.attendees.length, 'jugador', 'jugadores')}</p>${when}</div></li>`;
+      case 'round-reseat':
+        return `<li class="item">${icon.ronda()}<div><p class="t">Ronda ${e.round} rearmada (sorteo nuevo) · ${plural(e.tables.length, 'mesa', 'mesas')}${e.rest?.length ? ` · BYE +${e.byePoints}: ${e.rest.map((id) => esc(name(id))).join(', ')}` : ''}</p>${when}</div></li>`;
       case 'round-seat':
         return `<li class="item">${icon.ronda()}<div><p class="t">Ronda ${e.round} ${seatedHow(e)} · ${plural(e.tables.length, 'mesa', 'mesas')}${e.rest?.length ? ` · ${e.byePoints ? `BYE +${e.byePoints}:` : 'descansa'} ${e.rest.map((id) => esc(name(id))).join(', ')}` : ''}</p>${when}</div></li>`;
       case 'result': {
@@ -1020,7 +1022,7 @@ function roundSheet(d) {
         <p style="padding:0 20px 12px">${{
           liga: `Por la ronda ${round.n}: primero todos los 1.º (según qué mesa terminó antes), luego los 2.º, 3.º y 4.º.`,
           casual: 'Por la tabla del día.',
-          '2v2': `Ronda ${round.n + 1} al azar. Las parejas se sortean en cada mesa; si sobran 3, juegan todos contra todos; si sobra uno, queda en BYE (+${TEAM_POINTS.bye}) quien menos puntos tiene entre los que nunca lo tuvieron en la liga.`,
+          '2v2': `Ronda ${round.n + 1} al azar. Las parejas se sortean en cada mesa; si sobran 3, juegan todos contra todos; si sobra uno, queda en BYE (+${TEAM_POINTS.bye}) quien menos puntos tiene entre los que nunca lo tuvieron en la liga. Nadie repite compañero de pareja en la fecha.`,
         }[d.kind]} Desmarca a quien ya no juega.</p>
         ${pickList({ all, default: prev }, key, list)}
         ${planBox()}
@@ -1556,6 +1558,10 @@ document.addEventListener('click', async (ev) => {
   const d = st?.open[app.ctx];
   if (act === 'result' && d) resultSheet(d, Number(actEl.dataset.table));
   else if (act === 'next-round' && d) roundSheet(d);
+  else if (act === 'reseat' && d) {
+    const entry = attempt(() => reseatRound(st, d.id));
+    if (entry) await commit(entry, `Ronda ${entry.round} rearmada.`);
+  }
   else if (act === 'close-date' && d) closeDateSheet(d);
   else if (act === 'leave' && d) leaveSheet(d);
   else if (act === 'adjust') adjustSheet();

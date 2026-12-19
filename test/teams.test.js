@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
   replay, standings, createLeague, addPlayer, openDate, recordResult, recordTeamResult, adjust,
-  nextRound, closeDate, cancelLeague, teamPlan, seatTeams, teamsOf, prunable, teamRoundOrder,
+  nextRound, closeDate, cancelLeague, teamPlan, seatTeams, teamsOf, prunable, teamRoundOrder, reseatRound, partnersOf,
 } from '../src/league.js';
 
 const first = () => 0;
@@ -311,4 +311,63 @@ test('el BYE va a quien menos puntos tiene entre los que nunca lo tuvieron', () 
   const low = Math.min(...[...before].filter(([id]) => id !== r1rest).map(([, p]) => p));
   assert.equal(before.get(r2.rest[0]), low);
   assert.notEqual(r2.rest[0], r1rest);
+});
+
+const pairsOf = (r) => r.tables.filter((t) => t.seats.length === 4).flatMap((t) => teamsOf(t.seats).map((p) => [...p].sort().join('|')));
+
+test('en una fecha nadie repite compañero de pareja', () => {
+  for (let k = 0; k < 20; k++) {
+    const log = teams2v2(13);
+    const d = open2v2(log, ids(log), Math.random);
+    for (let r = 0; r < 4; r++) {
+      sealAll(log, d);
+      apply(log, nextRound(replay(log), d.id, undefined, Math.random));
+    }
+    const all = replay(log).dateById.get(d.id).rounds.flatMap(pairsOf);
+    assert.equal(new Set(all).size, all.length, 'pareja repetida');
+  }
+});
+
+test('la pareja sí puede repetirse en otra fecha (la regla es por fecha)', () => {
+  const log = teams2v2(4);
+  const d = open2v2(log);
+  sealAll(log, d);
+  apply(log, closeDate(replay(log), d.id));
+  const d2 = open2v2(log);
+  assert.equal(partnersOf(replay(log).dateById.get(d2.id), 0).size, 0);
+});
+
+test('rearmar ronda: sorteo nuevo con los mismos jugadores, solo sin resultados', () => {
+  const log = teams2v2(13);
+  const d = open2v2(log, ids(log), Math.random);
+  sealAll(log, d);
+  apply(log, nextRound(replay(log), d.id, undefined, Math.random));
+  const before = replay(log).dateById.get(d.id).rounds[1];
+  const who = (r) => [...r.tables.flatMap((t) => t.seats), ...r.rest].sort();
+  apply(log, reseatRound(replay(log), d.id, Math.random));
+  const after = replay(log).dateById.get(d.id).rounds[1];
+  assert.deepEqual(who(after), who(before));
+  assert.equal(after.reseats, 1);
+  assert.equal(replay(log).dateById.get(d.id).rounds.length, 2);
+  // BYE: no repite al de la ronda 1 y sigue siendo de quien menos puntos tiene.
+  assert.notEqual(after.rest[0], d.rounds[0].rest[0]);
+  // Parejas: no repite las de la ronda 1.
+  const r1 = new Set(pairsOf(replay(log).dateById.get(d.id).rounds[0]));
+  assert.ok(pairsOf(after).every((p) => !r1.has(p)));
+  // Con un resultado ya no se puede.
+  apply(log, recordTeamResult(replay(log), d.id, 2, 1, 0));
+  assert.throws(() => reseatRound(replay(log), d.id), /resultados/);
+});
+
+test('rearmar no cuenta el BYE de la ronda que se reemplaza', () => {
+  const log = teams2v2(5);
+  const d = open2v2(log, ids(log), first);
+  const was = d.rounds[0].rest[0];
+  for (let k = 0; k < 5; k++) apply(log, reseatRound(replay(log), d.id, Math.random));
+  const st = replay(log);
+  const now = st.dateById.get(d.id).rounds[0].rest[0];
+  const rows = new Map(standings(st, st.active2v2.id).map((r) => [r.id, r.points]));
+  assert.equal(rows.get(now), 4, 'el BYE actual suma 4');
+  if (now !== was) assert.equal(rows.get(was), 0, 'el BYE reemplazado ya no suma');
+  assert.equal([...rows.values()].reduce((x, y) => x + y, 0), 4);
 });

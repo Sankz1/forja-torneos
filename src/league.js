@@ -16,6 +16,7 @@ export const KINDS = { liga: 'Día de liga', casual: 'Día casual', '2v2': 'Fech
 // puntos de la liga normal (4, 3, 2). Todas las rondas se sortean.
 // El BYE no se repite en toda la liga: quien ya lo tuvo no vuelve a tenerlo
 // (ni en otra ronda ni en otra fecha) mientras quede alguien sin BYE.
+// En una misma fecha nadie repite compañero de pareja.
 export const TEAM_POINTS = { win: 4, lose: 1, draw: 2, bye: 4 };
 export const MIN_TEAMS = 3;
 
@@ -70,7 +71,23 @@ export function leaguePoints(st, leagueId) {
  * desde arriba, cada una partida al azar en dos parejas; al final, un 1vs1
  * si sobran dos o una mesa todos contra todos si sobran tres.
  */
-export function seatTeams(orderedIds, rng = Math.random, restCount = new Map(), points = new Map()) {
+const pairKey = (a, b) => (a < b ? `${a}|${b}` : `${b}|${a}`);
+/** Las 3 formas de partir una mesa de 4 en dos parejas (posiciones). */
+const SPLITS = [[0, 1, 2, 3], [0, 2, 1, 3], [0, 3, 1, 2]];
+
+/** Parejas (compañeros) ya formadas en las primeras `upto` rondas de una fecha. */
+export function partnersOf(d, upto = d.rounds.length) {
+  const set = new Set();
+  for (const r of d.rounds.slice(0, upto)) {
+    for (const t of r.tables) {
+      if (t.seats.length !== 4) continue;
+      for (const [a, b] of teamsOf(t.seats)) set.add(pairKey(a, b));
+    }
+  }
+  return set;
+}
+
+export function seatTeams(orderedIds, rng = Math.random, restCount = new Map(), points = new Map(), partners = new Set()) {
   const plan = teamPlan(orderedIds.length);
   let list = [...orderedIds];
   const rest = [];
@@ -82,9 +99,39 @@ export function seatTeams(orderedIds, rng = Math.random, restCount = new Map(), 
     rest.push(...list.splice(k, 1));
   }
   const tables = [];
-  for (let i = 0; i < plan.teams; i++) tables.push(shuffle(list.slice(i * 4, i * 4 + 4), rng));
+  let repeats = 0;
+  for (let i = 0; i < plan.teams; i++) {
+    const g = shuffle(list.slice(i * 4, i * 4 + 4), rng);
+    // Entre las 3 formas de armar las parejas, la que menos compañeros repite.
+    let best = null;
+    for (const sp of SPLITS) {
+      const seats = sp.map((k) => g[k]);
+      const rep = teamsOf(seats).filter(([a, b]) => partners.has(pairKey(a, b))).length;
+      if (!best || rep < best.rep) best = { seats, rep };
+    }
+    tables.push(best.seats);
+    repeats += best.rep;
+  }
   if (plan.duel || plan.ffa) tables.push(shuffle(list.slice(plan.teams * 4), rng));
-  return { tables, rest };
+  return { tables, rest, repeats };
+}
+
+/** Intentos de sorteo para no repetir compañero de pareja en la fecha. */
+const PAIR_ATTEMPTS = 300;
+
+/**
+ * Sortea una ronda 2vs2: BYE sin repetir en la liga (por menos puntos) y
+ * sin repetir compañero en la fecha. Si no hay forma de evitar repetir,
+ * se queda con el sorteo que menos repite.
+ */
+function drawTeams(ids, rng, restCount, points, partners) {
+  let best = null;
+  for (let i = 0; i < PAIR_ATTEMPTS; i++) {
+    const s = seatTeams(shuffle(ids, rng), rng, restCount, points, partners);
+    if (!best || s.repeats < best.repeats) best = s;
+    if (!best.repeats || !partners.size) break;
+  }
+  return { tables: best.tables, rest: best.rest };
 }
 
 /** Tamaños de mesa para n jugadores: prioriza mesas de 4 y completa con 3. */
@@ -306,6 +353,17 @@ function replayCore(log) {
           // Puntos del BYE sellados al sentar la ronda (antes del BYE, descansar daba 0).
           byePoints: d.kind === '2v2' ? (e.byePoints ?? 0) : 0,
         });
+        if (d.leagueId) entryLeague.set(e.seq, d.leagueId);
+        return true;
+      }
+      case 'round-reseat': {
+        const d = openDateOf(e.dateId);
+        const r = d?.rounds.at(-1);
+        if (!r || d.kind !== '2v2' || e.round !== r.n || r.tables.some((t) => t.result)) return false;
+        r.tables = e.tables.map((seats, i) => ({ n: i + 1, seats, result: null }));
+        r.rest = e.rest ?? [];
+        r.byePoints = e.byePoints ?? 0;
+        r.reseats = (r.reseats ?? 0) + 1;
         if (d.leagueId) entryLeague.set(e.seq, d.leagueId);
         return true;
       }
@@ -623,7 +681,7 @@ export function openDate(st, attendeeIds, rng = Math.random, kind = 'liga') {
       throw new Error('No hay una liga 2vs2 activa. Crea una para jugar fechas 2vs2.');
     }
     // Todas las rondas 2vs2 se sortean; el BYE no repite en la liga.
-    const { tables, rest } = seatTeams(shuffle(ids, rng), rng, byeCount(st, league.id), leaguePoints(st, league.id));
+    const { tables, rest } = drawTeams(ids, rng, byeCount(st, league.id), leaguePoints(st, league.id), new Set());
     const n = st.dates.length + 1;
     const dateId = nextId('d', n);
     return [
@@ -702,7 +760,7 @@ export function nextRound(st, dateId, attendeeIds, rng = Math.random) {
   const playing = new Set(attendeeIds ?? d.attendees);
   if (d.kind === '2v2') {
     // Todas las rondas 2vs2 se sortean; el BYE no repite en la liga.
-    const { tables, rest } = seatTeams(shuffle([...playing], rng), rng, byeCount(st, d.leagueId), leaguePoints(st, d.leagueId));
+    const { tables, rest } = drawTeams([...playing], rng, byeCount(st, d.leagueId), leaguePoints(st, d.leagueId), partnersOf(d));
     return { type: 'round-seat', dateId, round: d.rounds.length + 1, tables, rest, ...byeOf(rest), random: true };
   }
   const scope = d.kind === 'liga' ? d.leagueId : d.id;
@@ -711,6 +769,29 @@ export function nextRound(st, dateId, attendeeIds, rng = Math.random) {
     ? roundOrder(st, last, playing, rng)
     : seatingOrder(rank(allRows(st, scope)).filter((r) => playing.has(r.id)), rng);
   return { type: 'round-seat', dateId, round: d.rounds.length + 1, tables: seat(order) };
+}
+
+/**
+ * Rearma (vuelve a sortear) la ronda 2vs2 en curso con los mismos jugadores,
+ * si todavía no tiene ningún resultado. Aplica las mismas reglas que al
+ * sentarla: BYE sin repetir y por menos puntos, sin repetir compañero.
+ */
+export function reseatRound(st, dateId, rng = Math.random) {
+  const d = requireOpenDate(st, dateId);
+  if (d.kind !== '2v2') throw new Error('Solo se rearman rondas 2vs2.');
+  const r = d.rounds.at(-1);
+  if (!r) throw new Error('La ronda no existe.');
+  if (r.tables.some((t) => t.result)) throw new Error('La ronda ya tiene resultados: no se puede rearmar.');
+  const ids = [...r.tables.flatMap((t) => t.seats), ...r.rest];
+  // Lo de esta ronda no cuenta: se va a reemplazar.
+  const restCount = byeCount(st, d.leagueId);
+  const points = leaguePoints(st, d.leagueId);
+  for (const id of r.rest) {
+    restCount.set(id, restCount.get(id) - 1);
+    points.set(id, (points.get(id) ?? 0) - r.byePoints);
+  }
+  const { tables, rest } = drawTeams(ids, rng, restCount, points, partnersOf(d, d.rounds.length - 1));
+  return { type: 'round-reseat', dateId, round: r.n, tables, rest, ...byeOf(rest), random: true };
 }
 
 /** Mesas de una ronda en el orden en que terminaron (la primera sellada, primero). */
